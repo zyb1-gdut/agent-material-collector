@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent 素材采集台</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #f1f3f2;
+    --sheet: #fbfcfb;
+    --ink: #1b2430;
+    --ink-2: #566170;
+    --ink-3: #8a94a0;
+    --rule: #d6dbd9;
+    --go: #1f5c4d;
+    --go-ink: #f4faf7;
+    --stop: #a6342b;
+    --marker: #ffe066;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    --serif: "Songti SC", "Noto Serif SC", "STSong", "SimSun", serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.55 var(--sans); }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+
+  .app { display: grid; grid-template-columns: 296px minmax(0, 1fr); min-height: 100%; }
+
+  /* 左侧：操控区 */
+  .rail { background: var(--sheet); border-right: 1px solid var(--rule); padding: 22px 20px 28px; display: flex; flex-direction: column; gap: 22px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  .brand { font: 600 18px/1.2 var(--serif); letter-spacing: .02em; }
+  .brand small { display: block; margin-top: 4px; font: 12px/1.4 var(--sans); color: var(--ink-3); letter-spacing: 0; }
+  fieldset { border: 0; padding: 0; margin: 0; }
+  legend { padding: 0; margin-bottom: 8px; font-weight: 600; font-size: 13px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; }
+  .seg label { position: relative; text-align: center; padding: 6px 0; cursor: pointer; border-right: 1px solid var(--rule); background: var(--sheet); }
+  .seg label:last-child { border-right: 0; }
+  .seg input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+  .seg label:has(input:checked) { background: var(--ink); color: var(--sheet); }
+  .seg label:has(input:focus-visible) { outline: 2px solid var(--go); outline-offset: -2px; }
+  .dates { display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .dates.on { display: grid; }
+  .dates input { width: 100%; padding: 5px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--sheet); }
+  .hint { margin: 6px 0 0; font-size: 12px; color: var(--ink-3); }
+  .src { display: block; padding: 5px 0; cursor: pointer; }
+  .src input { margin-right: 8px; accent-color: var(--go); }
+  .src .why { display: block; margin-left: 24px; font-size: 12px; color: var(--ink-3); }
+  .src .why.warn { color: #946200; }
+
+  .go { width: 100%; padding: 11px 0; border: 0; border-radius: 4px; background: var(--go); color: var(--go-ink); font-weight: 600; cursor: pointer; letter-spacing: .04em; }
+  .go:hover { background: #184a3e; }
+  .go.stop { background: var(--stop); }
+  .go[disabled] { opacity: .5; cursor: default; }
+
+  .history h2 { margin: 0 0 6px; font-size: 13px; }
+  .history ol { list-style: none; margin: 0; padding: 0; }
+  .history button { width: 100%; text-align: left; background: none; border: 0; border-left: 3px solid transparent; padding: 6px 8px; cursor: pointer; border-radius: 0 4px 4px 0; }
+  .history button:hover { background: var(--paper); }
+  .history button[aria-current="true"] { border-left-color: var(--go); background: var(--paper); }
+  .history .t { display: block; font-variant-numeric: tabular-nums; }
+  .history .m { display: block; font-size: 12px; color: var(--ink-3); }
+
+  /* 右侧：结果 */
+  main { padding: 22px 32px 60px; min-width: 0; }
+  .runbar { margin-bottom: 18px; }
+  .runbar .line { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; }
+  .runbar h1 { margin: 0; font: 600 20px/1.3 var(--serif); }
+  .runbar .win { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 13px; }
+  .chips span.bad { color: var(--stop); }
+  .notes { margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+  .notes summary { cursor: pointer; }
+  .notes p { margin: 4px 0 0 16px; }
+
+  .log { display: none; margin-bottom: 18px; border: 1px solid var(--rule); border-radius: 4px; background: var(--sheet); }
+  .log.on { display: block; }
+  .log header { display: flex; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--rule); font-weight: 600; font-size: 13px; }
+  .log header .pulse { color: var(--go); }
+  .log pre { margin: 0; padding: 10px 12px; max-height: 240px; overflow: auto; font: 12px/1.6 ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink-2); white-space: pre-wrap; }
+
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; border-bottom: 1px solid var(--ink); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: -1px; }
+  .tabs button { padding: 8px 12px; background: none; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0; cursor: pointer; color: var(--ink-2); }
+  .tabs button b { font-weight: 400; color: var(--ink-3); margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .tabs button[aria-selected="true"] { background: var(--paper); border-color: var(--ink); color: var(--ink); font-weight: 600; position: relative; }
+  .tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--paper); }
+  .tools { margin-left: auto; display: flex; gap: 10px; padding-bottom: 6px; }
+  .tools input[type=search], .tools select { padding: 5px 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--sheet); }
+  .tools input[type=search] { width: 180px; }
+
+  .posts { list-style: none; margin: 0; padding: 0; }
+  .post { position: relative; display: grid; grid-template-columns: 76px minmax(0, 1fr) 190px; gap: 4px 16px; padding: 14px 0 16px; border-bottom: 1px solid var(--rule); }
+  .post .plat { font-size: 12px; font-weight: 600; padding-top: 4px; }
+  .post h3 { margin: 0; font: 600 17px/1.45 var(--serif); }
+  .post h3 a { color: inherit; text-decoration: none; }
+  .post h3 a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  mark { background: linear-gradient(transparent 58%, var(--marker) 58%); color: inherit; padding: 0 1px; }
+  .post .sum { margin: 4px 0 0; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .post .meta { margin-top: 6px; font-size: 12px; color: var(--ink-3); display: flex; flex-wrap: wrap; gap: 2px 14px; }
+  .nums { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 12px; align-content: start; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; padding-top: 4px; }
+  .nums b { font-weight: 600; color: var(--ink); font-size: 14px; margin-right: 3px; }
+  .heat { position: absolute; left: 0; bottom: -1px; height: 3px; background: currentColor; opacity: .85; }
+  .empty { padding: 56px 0; color: var(--ink-2); max-width: 46ch; }
+  .empty strong { display: block; font: 600 17px/1.4 var(--serif); color: var(--ink); margin-bottom: 4px; }
+
+  @media (max-width: 880px) {
+    .app { grid-template-columns: 1fr; }
+    .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--rule); }
+    main { padding: 18px 16px 48px; }
+    .post { grid-template-columns: 1fr; }
+    .nums { grid-template-columns: repeat(4, auto); justify-content: start; }
+    .tools { margin-left: 0; padding-top: 8px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pulse { animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .35; } }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="brand">Agent 素材采集台<small>从五个社区找选题素材</small></div>
+
+    <fieldset>
+      <legend>时间范围</legend>
+      <div class="seg" id="range">
+        <label><input type="radio" name="range" value="24" checked>24 小时</label>
+        <label><input type="radio" name="range" value="72">3 天</label>
+        <label><input type="radio" name="range" value="168">7 天</label>
+        <label><input type="radio" name="range" value="custom">自定义</label>
+      </div>
+      <div class="dates" id="dates">
+        <input type="date" id="start" aria-label="开始日期">
+        <input type="date" id="end" aria-label="结束日期">
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>按什么算</legend>
+      <div class="seg" id="mode">
+        <label><input type="radio" name="mode" value="created" checked>新发布</label>
+        <label><input type="radio" name="mode" value="active">有更新</label>
+      </div>
+      <p class="hint" id="modeHint">只要这段时间内新发布的内容。</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>来源</legend>
+      <div id="sources"></div>
+    </fieldset>
+
+    <button class="go" id="go" type="button">开始采集</button>
+
+    <section class="history">
+      <h2>历史记录</h2>
+      <ol id="history"></ol>
+    </section>
+  </aside>
+
+  <main>
+    <section class="runbar" id="runbar" hidden>
+      <div class="line"><h1 id="runTitle">本次采集</h1><span class="win" id="runWin"></span></div>
+      <div class="chips" id="chips"></div>
+      <p class="notes" id="dl"></p>
+      <details class="notes" id="notes" hidden><summary>采集提示</summary></details>
+    </section>
+
+    <section class="log" id="log" aria-live="polite">
+      <header><span id="logTitle">采集进度</span><span class="pulse" id="logPulse">运行中</span></header>
+      <pre id="logBody"></pre>
+    </section>
+
+    <div class="toolbar" id="toolbar" hidden>
+      <div class="tabs" id="tabs" role="tablist"></div>
+      <div class="tools">
+        <input type="search" id="q" placeholder="在结果里搜索" aria-label="在结果里搜索">
+        <select id="sort" aria-label="排序方式">
+          <option value="heat">按站内热度</option>
+          <option value="new">按发布时间</option>
+          <option value="comments">按评论数</option>
+        </select>
+      </div>
+    </div>
+    <ol class="posts" id="posts"></ol>
+    <div class="empty" id="empty">
+      <strong>还没有采集结果</strong>
+      选好时间范围和来源，点“开始采集”。跑完后结果会显示在这里，之前的记录在左侧历史里。
+    </div>
+  </main>
+</div>
+
+<script>
+const PLATFORMS = {
+  github:   { name: "GitHub",   color: "#24292f", heat: m => m.stars_or_collects },
+  linux_do: { name: "LINUX DO", color: "#a8650d", heat: m => m.likes * 3 + m.comments_count },
+  v2ex:     { name: "V2EX",     color: "#4b5563", heat: m => m.comments_count },
+  juejin:   { name: "掘金",      color: "#1e6fd9", heat: m => m.likes + m.stars_or_collects },
+  csdn:     { name: "CSDN",     color: "#b4392e", heat: m => m.likes + m.stars_or_collects },
+};
+const $ = id => document.getElementById(id);
+const state = { run: null, posts: [], tab: "all", polling: null, since: 0, running: false, env: {} };
+
+const fmtNum = n => n >= 10000 ? (n / 10000).toFixed(1) + " 万" : String(n);
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + " 分钟前";
+  if (s < 86400) return Math.round(s / 3600) + " 小时前";
+  return Math.round(s / 86400) + " 天前";
+}
+const fmtTime = iso => new Date(iso).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+/* ---------- 表单 ---------- */
+function renderSources(sources, env) {
+  const why = {
+    github:   env.GITHUB_TOKEN ? ["已配置 Token", false] : ["未配置 Token，限流更严，会慢很多", true],
+    linux_do: (env.LINUXDO_COOKIE || env.PROXY_URL) ? ["已配置 Cookie 或代理", false] : ["未配置 Cookie 或代理，可能被 Cloudflare 拦截", true],
+    v2ex:     env.V2EX_TOKEN ? ["已配置 Token", false] : ["未配置 Token，官方节点只取最新 10 条", false],
+    juejin:   ["无需配置", false],
+    csdn:     ["无需配置，水文较多", false],
+  };
+  $("sources").innerHTML = "";
+  for (const s of sources) {
+    const l = document.createElement("label"); l.className = "src";
+    const i = document.createElement("input"); i.type = "checkbox"; i.value = s; i.checked = true;
+    l.append(i, PLATFORMS[s]?.name || s);
+    const w = document.createElement("span"); w.className = "why" + (why[s]?.[1] ? " warn" : "");
+    w.textContent = why[s]?.[0] || ""; l.append(w);
+    $("sources").append(l);
+  }
+}
+document.querySelectorAll('input[name=range]').forEach(r => r.addEventListener("change", () => {
+  $("dates").classList.toggle("on", r.value === "custom" && r.checked);
+}));
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener("change", () => {
+  $("modeHint").textContent = document.querySelector('input[name=mode]:checked').value === "created"
+    ? "只要这段时间内新发布的内容。" : "包含老帖子，只要这段时间内有新回复或更新。";
+}));
+
+function formBody() {
+  const sources = [...document.querySelectorAll("#sources input:checked")].map(i => i.value);
+  if (!sources.length) throw new Error("至少选一个来源");
+  const range = document.querySelector("input[name=range]:checked").value;
+  const body = { sources, mode: document.querySelector("input[name=mode]:checked").value };
+  if (range === "custom") {
+    if (!$("start").value) throw new Error("请选择开始日期");
+    body.start = $("start").value;
+    if ($("end").value) body.end = $("end").value + "T23:59";
+  } else body.hours = Number(range);
+  return body;
+}
+
+/* ---------- 运行与日志 ---------- */
+function setRunning(on) {
+  state.running = on;
+  const b = $("go");
+  b.textContent = on ? "停止采集" : "开始采集";
+  b.classList.toggle("stop", on);
+}
+async function startRun() {
+  if (state.running) { await api("/api/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); return; }
+  let body;
+  try { body = formBody(); } catch (e) { alert(e.message); return; }
+  try {
+    await api("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch (e) { alert(e.message); return; }
+  beginPolling(true);
+}
+function beginPolling(fresh) {
+  state.since = 0; $("logBody").textContent = "";
+  $("log").classList.add("on"); $("logPulse").textContent = "运行中"; $("logPulse").className = "pulse";
+  $("logTitle").textContent = "采集进度";
+  setRunning(true);
+  clearInterval(state.polling);
+  state.polling = setInterval(poll, 1000); poll();
+}
+async function poll() {
+  let s;
+  try { s = await api("/api/status?since=" + state.since); } catch { return; }
+  if (s.lines.length) {
+    const pre = $("logBody"); const atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+    pre.textContent += (pre.textContent ? "\n" : "") + s.lines.join("\n");
+    if (atEnd) pre.scrollTop = pre.scrollHeight;
+    state.since = s.next;
+  }
+  if (!s.running) {
+    clearInterval(state.polling); setRunning(false);
+    const ok = s.returncode === 0;
+    $("logPulse").className = ""; $("logPulse").textContent = s.cancelled ? "已停止" : ok ? "已完成" : "出错，退出码 " + s.returncode;
+    await loadHistory();
+    if (ok && !s.cancelled) { await openRun(s.run_id); }
+  }
+}
+
+/* ---------- 历史与结果 ---------- */
+async function loadHistory(select) {
+  const runs = await api("/api/runs");
+  const ol = $("history"); ol.innerHTML = "";
+  if (!runs.length) { const p = document.createElement("li"); p.className = "hint"; p.textContent = "还没有记录"; ol.append(p); return runs; }
+  for (const r of runs) {
+    const li = document.createElement("li"); const b = document.createElement("button"); b.type = "button";
+    const t = document.createElement("span"); t.className = "t";
+    t.textContent = `${r.run_id.slice(4, 6)}-${r.run_id.slice(6, 8)} ${r.run_id.slice(9, 11)}:${r.run_id.slice(11, 13)}`;
+    const m = document.createElement("span"); m.className = "m";
+    const total = r.counts ? Object.values(r.counts).reduce((a, c) => a + c, 0) : null;
+    m.textContent = total === null ? "早期记录" : `${total} 条` + (r.window?.mode === "active" ? "，按更新" : "");
+    b.append(t, m); b.onclick = () => openRun(r.run_id);
+    if (state.run === r.run_id) b.setAttribute("aria-current", "true");
+    li.append(b); ol.append(li);
+  }
+  return runs;
+}
+async function openRun(id) {
+  const data = await api("/api/runs/" + id);
+  state.run = id; state.posts = data.posts; state.tab = "all";
+  renderRunbar(data); renderTabs(); renderPosts();
+  document.querySelectorAll("#history button").forEach(b => b.removeAttribute("aria-current"));
+  loadHistory();
+}
+function renderRunbar(data) {
+  const st = data.stats;
+  $("runbar").hidden = false;
+  $("runTitle").textContent = `${data.run_id.slice(0, 4)}-${data.run_id.slice(4, 6)}-${data.run_id.slice(6, 8)} ${data.run_id.slice(9, 11)}:${data.run_id.slice(11, 13)} 的采集`;
+  $("runWin").textContent = st ? `${fmtTime(st.window.start)} 至 ${fmtTime(st.window.end)}，${st.window.mode === "created" ? "新发布" : "有更新"}` : "";
+  $("dl").innerHTML = `下载：<a href="/download/${data.run_id}/result.xlsx">Excel 表格</a>　<a href="/download/${data.run_id}/result.md">Markdown</a>`;
+  const chips = $("chips"); chips.innerHTML = "";
+  const notes = $("notes"); notes.querySelectorAll("p").forEach(p => p.remove());
+  let hasNotes = false;
+  for (const s of st?.stats || []) {
+    const c = document.createElement("span");
+    const bad = s.status !== "ok"; c.className = bad ? "bad" : "";
+    c.textContent = `${PLATFORMS[s.source]?.name || s.source} ${s.kept} 条` + (bad ? "，" + s.status : "");
+    chips.append(c);
+    for (const n of s.notes) { const p = document.createElement("p"); p.textContent = `${PLATFORMS[s.source]?.name}：${n}`; notes.append(p); hasNotes = true; }
+  }
+  notes.hidden = !hasNotes;
+}
+function renderTabs() {
+  const counts = {}; for (const p of visible(true)) counts[p.platform] = (counts[p.platform] || 0) + 1;
+  const total = Object.values(counts).reduce((a, c) => a + c, 0);
+  const tabs = $("tabs"); tabs.innerHTML = "";
+  const mk = (key, label, n) => {
+    const b = document.createElement("button"); b.type = "button"; b.role = "tab";
+    b.setAttribute("aria-selected", String(state.tab === key));
+    b.append(label); const c = document.createElement("b"); c.textContent = n; b.append(c);
+    b.onclick = () => { state.tab = key; renderTabs(); renderPosts(); }; tabs.append(b);
+  };
+  mk("all", "全部", total);
+  for (const k of Object.keys(PLATFORMS)) if (counts[k]) mk(k, PLATFORMS[k].name, counts[k]);
+  $("toolbar").hidden = false;
+}
+function visible(ignoreTab) {
+  const q = $("q").value.trim().toLowerCase();
+  return state.posts.filter(p => (ignoreTab || state.tab === "all" || p.platform === state.tab) &&
+    (!q || (p.title + " " + p.summary).toLowerCase().includes(q)));
+}
+
+/* 在标题里划重点：只用 DOM 节点，不拼 HTML */
+function highlight(el, text, kws) {
+  const ks = [...new Set(kws)].filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!ks.length) { el.textContent = text; return; }
+  const re = new RegExp(ks.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi");
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) el.append(text.slice(last, m.index));
+    const mk = document.createElement("mark"); mk.textContent = m[0]; el.append(mk);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) el.append(text.slice(last));
+}
+
+function renderPosts() {
+  const list = visible(false);
+  const maxHeat = {};
+  for (const p of state.posts) maxHeat[p.platform] = Math.max(maxHeat[p.platform] || 1, PLATFORMS[p.platform].heat(p.metrics));
+  const score = p => PLATFORMS[p.platform].heat(p.metrics) / maxHeat[p.platform];
+  const sorters = {
+    heat: (a, b) => score(b) - score(a),
+    new: (a, b) => new Date(b.published_at) - new Date(a.published_at),
+    comments: (a, b) => b.metrics.comments_count - a.metrics.comments_count,
+  };
+  list.sort(sorters[$("sort").value]);
+  const ol = $("posts"); ol.innerHTML = "";
+  if (!list.length) {
+    $("empty").hidden = false;
+    $("empty").innerHTML = "";
+    const s = document.createElement("strong");
+    s.textContent = state.posts.length ? "没有符合筛选的素材" : "这次没有采集到素材";
+    $("empty").append(s, state.posts.length ? "换一个来源标签，或清空搜索词。" : "看上面的采集提示，通常是某个来源被拦截或需要配置凭证。");
+    return;
+  }
+  $("empty").hidden = true;
+  for (const p of list.slice(0, 300)) {
+    const P = PLATFORMS[p.platform], m = p.metrics, x = p.extra || {};
+    const li = document.createElement("li"); li.className = "post"; li.style.color = P.color;
+
+    const plat = document.createElement("div"); plat.className = "plat"; plat.textContent = P.name;
+
+    const body = document.createElement("div"); body.style.color = "var(--ink)";
+    const h = document.createElement("h3"); const a = document.createElement("a");
+    a.href = p.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    highlight(a, p.title, p.matched_keywords); h.append(a); body.append(h);
+    if (p.summary) { const s = document.createElement("p"); s.className = "sum"; s.textContent = p.summary; body.append(s); }
+    const meta = document.createElement("div"); meta.className = "meta";
+    const add = t => { const e = document.createElement("span"); e.textContent = t; meta.append(e); };
+    const pub = document.createElement("span"); pub.textContent = "发布于 " + ago(p.published_at); pub.title = fmtTime(p.published_at); meta.append(pub);
+    if (Math.abs(new Date(p.updated_at) - new Date(p.published_at)) > 3600e3 && p.platform !== "csdn") add("最近更新 " + ago(p.updated_at));
+    if (x.node) add("节点 " + x.node);
+    if (x.stars_per_day) add(`平均每天约 ${fmtNum(Math.round(x.stars_per_day))} 星`);
+    if (x.language) add(x.language);
+    if (x.tags?.length && p.platform === "linux_do") add(x.tags.slice(0, 3).join("、"));
+    body.append(meta);
+
+    const nums = document.createElement("div"); nums.className = "nums";
+    const n = (v, label) => { const d = document.createElement("span"); const b = document.createElement("b"); b.textContent = fmtNum(v); d.append(b, label); nums.append(d); };
+    if (p.platform === "github") { n(m.stars_or_collects, "星标"); n(x.forks || 0, "复刻"); n(m.comments_count, "未关闭 issue"); }
+    else if (p.platform === "v2ex") { n(m.comments_count, "回复"); }
+    else if (p.platform === "linux_do") { n(m.views, "浏览"); n(m.likes, "点赞"); n(m.comments_count, "回复"); }
+    else { n(m.views, "浏览"); n(m.likes, "点赞"); n(m.comments_count, "评论"); n(m.stars_or_collects, "收藏"); }
+
+    const heat = document.createElement("div"); heat.className = "heat";
+    heat.style.width = Math.max(2, Math.round(score(p) * 100)) + "%";
+    heat.title = "在本次" + P.name + "结果里的相对热度";
+    li.append(plat, body, nums, heat); ol.append(li);
+  }
+}
+$("q").addEventListener("input", () => { renderTabs(); renderPosts(); });
+$("sort").addEventListener("change", renderPosts);
+$("go").addEventListener("click", startRun);
+
+/* ---------- 初始化 ---------- */
+(async function init() {
+  const cfg = await api("/api/config");
+  state.env = cfg.env; renderSources(cfg.sources, cfg.env);
+  const today = new Date().toISOString().slice(0, 10); $("end").max = today; $("start").max = today;
+  const runs = await loadHistory();
+  const st = await api("/api/status?since=0");
+  if (st.running) { beginPolling(); }
+  else if (runs.length) { openRun(runs[0].run_id); }
+})();
+</script>
+</body>
+</html>

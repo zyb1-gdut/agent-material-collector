@@ -1,0 +1,60 @@
+keywords:
+  - agent
+  - agentic
+  - 智能体
+  - mcp
+  - skill
+  - workflow
+  - 工作流
+  - multi-agent
+  - 多智能体
+  - claude code
+  - codex
+  - langgraph
+  - autogen
+  - crewai
+  - function calling
+  - tool use
+  - 工具调用
+  - openclaw
+
+exclude_title:
+  - 招聘
+  - 内推
+  - 培训
+  - 报名
+  - 课程
+  - 限时优惠
+  - 加群
+
+sources:
+  github:
+    use_proxy: true
+    queries: ["ai agent", "agent", "mcp", "multi-agent", "agent skills", "claude code", "agentic", "llm workflow"]
+    pages: 2
+    min_stars_created: 20     # 窗口内新建仓库的最低 star
+    min_stars_active: 300     # 窗口内有推送的仓库的最低 star（避免被老牌大仓库淹没）
+
+  linux_do:
+    use_proxy: true
+    categories: ["develop/4", "news/34", "resource/14"]   # 留空则扫全站 /latest
+    max_pages: 30
+    delay: [5, 8]             # Cloudflare 对 linux.do 限流很严，间隔不要调小
+
+  v2ex:
+    use_proxy: true
+    search_queries: ["agent", "智能体", "mcp", "claude code", "skill", "workflow"]
+    search_pages: 2
+    nodes: [openai, claude, create, programmer, share, qna, tech, aigc, python]
+    node_pages: 3             # 仅配置 V2EX_TOKEN 时生效
+    blocked_nodes: [jobs, life, money, travel, car, relationship, fit, music, movie, tv, games, pointless, deals]
+
+  juejin:
+    use_proxy: false
+    tags: ["Agent", "MCP", "AI编程", "Claude", "Cursor", "LLM", "AIGC"]   # 必须是掘金真实存在的标签名
+    max_pages: 8
+
+  csdn:
+    use_proxy: false
+    queries: ["AI Agent", "智能体", "MCP", "Claude Code", "多智能体", "Agent 工作流"]
+    max_pages: 3
