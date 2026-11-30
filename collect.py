@@ -11,9 +11,10 @@ from pathlib import Path
 import yaml
 
 from agent_collector.adapters import ADAPTERS
+from agent_collector.comments import run_comments
 from agent_collector.export import write_markdown, write_xlsx
 from agent_collector.keywords import KeywordMatcher
-from agent_collector.models import TZ, Window
+from agent_collector.models import TZ, Post, Window
 
 HEAT = {
     "github": lambda p: p.stars_or_collects,
@@ -58,47 +59,22 @@ def build_window(args) -> Window:
     return Window(start=start, end=end, mode=args.mode)
 
 
-def write_preview(path: Path, window: Window, results: dict, stats: list, top: int):
-    L = [f"# Agent 素材采集预览",
-         f"- 窗口：{window.start:%Y-%m-%d %H:%M} ~ {window.end:%Y-%m-%d %H:%M}（{window.mode}）", ""]
-    L += ["| 来源 | 请求数 | 抓取 | 窗口内 | 状态 |", "|---|---|---|---|---|"]
-    for s in stats:
-        L.append(f"| {s['source']} | {s['requests']} | {s['fetched']} | {s['kept']} | {s['status']} |")
-    for s in stats:
-        for n in s["notes"]:
-            L.append(f"\n> {s['source']}：{n}")
-    for name, posts in results.items():
-        L += ["", f"## {name}（{len(posts)} 条，展示前 {min(top, len(posts))}）", ""]
-        for i, p in enumerate(posts[:top], 1):
-            m = f"浏览 {p.views} | 赞 {p.likes} | 评论 {p.comments_count} | 收藏/Star {p.stars_or_collects}"
-            L.append(f"{i}. [{p.title}]({p.url})  \n   {p.published_at.astimezone(TZ):%m-%d %H:%M} | {m} | 命中：{', '.join(p.matched_keywords)}")
-            if p.summary:
-                L.append(f"   > {p.summary[:120].replace(chr(10), ' ')}")
-    path.write_text("\n".join(L), encoding="utf-8")
+def save_all(out_dir: Path, run_id: str, window: Window, results: dict, stats: list):
+    (out_dir / "stats.json").write_text(json.dumps({
+        "run_id": run_id,
+        "finished_at": datetime.now(TZ).isoformat(),
+        "window": {"start": window.start.isoformat(), "end": window.end.isoformat(), "mode": window.mode},
+        "stats": stats,
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "posts.json").write_text(
+        json.dumps([p.to_dict() for ps in results.values() for p in ps], ensure_ascii=False, indent=2),
+        encoding="utf-8")
+    write_markdown(out_dir / "result.md", window, results, stats)
+    write_xlsx(out_dir / "result.xlsx", window, results)
 
 
-def main():
-    ap = argparse.ArgumentParser(description="AI Agent 素材采集（第一阶段：列表 + 热度）")
-    ap.add_argument("--days", type=float, default=3)
-    ap.add_argument("--hours", type=float)
-    ap.add_argument("--start", help="起始时间，如 2026-11-20 或 2026-11-20T08:00（默认东八区）")
-    ap.add_argument("--end", help="结束时间，默认现在")
-    ap.add_argument("--mode", choices=["created", "active"], default="created",
-                    help="created=窗口内新发布；active=窗口内有更新/回复")
-    ap.add_argument("--sources", default=",".join(ADAPTERS), help="逗号分隔：" + ",".join(ADAPTERS))
-    ap.add_argument("--config", default="config.yaml")
-    ap.add_argument("--out", default="output")
-    ap.add_argument("--top", type=int, default=15, help="预览中每个来源展示条数")
-    ap.add_argument("--run-id", help="输出目录名，默认用当前时间；网页启动时由服务指定")
-    args = ap.parse_args()
-
-    root = Path(__file__).parent
-    cfg = yaml.safe_load((root / args.config).read_text(encoding="utf-8"))
-    env = load_env(root / ".env")
-    window = build_window(args)
+def stage1(args, cfg, env, window):
     matcher = KeywordMatcher(cfg["keywords"], cfg.get("exclude_title", []))
-    log(f"时间窗口：{window.start:%Y-%m-%d %H:%M} ~ {window.end:%Y-%m-%d %H:%M}（{window.mode}）")
-
     results, stats = {}, []
     for name in [s.strip() for s in args.sources.split(",") if s.strip()]:
         log(f"\n[{name}]")
@@ -116,26 +92,73 @@ def main():
         results[name] = kept
         stats.append({"source": name, "requests": adapter.requests, "fetched": len(fetched),
                       "kept": len(kept), "status": status, "notes": adapter.notes})
+    return results, stats
 
-    run_id = args.run_id or datetime.now(TZ).strftime("%Y%m%d_%H%M%S")
-    out_dir = root / args.out / run_id
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "stats.json").write_text(json.dumps({
-        "run_id": run_id,
-        "finished_at": datetime.now(TZ).isoformat(),
-        "window": {"start": window.start.isoformat(), "end": window.end.isoformat(), "mode": window.mode},
-        "stats": stats,
-    }, ensure_ascii=False, indent=2), encoding="utf-8")
-    (out_dir / "posts.json").write_text(
-        json.dumps([p.to_dict() for ps in results.values() for p in ps], ensure_ascii=False, indent=2),
-        encoding="utf-8")
-    write_markdown(out_dir / "result.md", window, results, stats)
-    write_xlsx(out_dir / "result.xlsx", window, results)
+
+def load_run(out_dir: Path):
+    """--resume：读回上次的帖子列表和时间窗口，只补做评论阶段。"""
+    s = json.loads((out_dir / "stats.json").read_text(encoding="utf-8"))
+    w = s["window"]
+    window = Window(start=datetime.fromisoformat(w["start"]), end=datetime.fromisoformat(w["end"]), mode=w["mode"])
+    results = {st["source"]: [] for st in s["stats"]}
+    for d in json.loads((out_dir / "posts.json").read_text(encoding="utf-8")):
+        results.setdefault(d["platform"], []).append(Post.from_dict(d))
+    return window, results, s["stats"]
+
+
+def main():
+    ap = argparse.ArgumentParser(description="AI Agent 素材采集（列表+热度，再抓代表评论）")
+    ap.add_argument("--days", type=float, default=3)
+    ap.add_argument("--hours", type=float)
+    ap.add_argument("--start", help="起始时间，如 2026-11-20 或 2026-11-20T08:00（默认东八区）")
+    ap.add_argument("--end", help="结束时间，默认现在")
+    ap.add_argument("--mode", choices=["created", "active"], default="created",
+                    help="created=窗口内新发布；active=窗口内有更新/回复")
+    ap.add_argument("--sources", default=",".join(ADAPTERS), help="逗号分隔：" + ",".join(ADAPTERS))
+    ap.add_argument("--config", default="config.yaml")
+    ap.add_argument("--out", default="output")
+    ap.add_argument("--top", type=int, default=15, help="（保留参数，已不影响输出）")
+    ap.add_argument("--run-id", help="输出目录名，默认用当前时间；网页启动时由服务指定")
+    ap.add_argument("--no-comments", action="store_true", help="只采集列表，不抓评论")
+    ap.add_argument("--resume", metavar="RUN_ID", help="接着某次采集继续抓评论（只重试未完成和失败的）")
+    ap.add_argument("--no-proxy", action="store_true", help="忽略 .env 里的 PROXY_URL（排查网络时用）")
+    args = ap.parse_args()
+
+    root = Path(__file__).parent
+    cfg = yaml.safe_load((root / args.config).read_text(encoding="utf-8"))
+    env = load_env(root / ".env")
+    if args.no_proxy:
+        env.pop("PROXY_URL", None)
+
+    if args.resume:
+        run_id = args.resume
+        out_dir = root / args.out / run_id
+        window, results, stats = load_run(out_dir)
+        log(f"继续 {run_id} 的评论采集，窗口 {window.start:%m-%d %H:%M} ~ {window.end:%m-%d %H:%M}")
+    else:
+        window = build_window(args)
+        log(f"时间窗口：{window.start:%Y-%m-%d %H:%M} ~ {window.end:%Y-%m-%d %H:%M}（{window.mode}）")
+        results, stats = stage1(args, cfg, env, window)
+        run_id = args.run_id or datetime.now(TZ).strftime("%Y%m%d_%H%M%S")
+        out_dir = root / args.out / run_id
+        out_dir.mkdir(parents=True, exist_ok=True)
+        save_all(out_dir, run_id, window, results, stats)  # 列表阶段先落盘，评论阶段失败也不丢
+
+    if not args.no_comments:
+        report = run_comments(results, cfg, env, window, out_dir, log)
+        for s in stats:
+            if s["source"] in report:
+                s["comments"] = report[s["source"]]
+        save_all(out_dir, run_id, window, results, stats)
 
     log("\n===== 汇总 =====")
     for s in stats:
-        log(f"{s['source']:<9} 请求 {s['requests']:<3} 抓取 {s['fetched']:<4} 窗口内 {s['kept']:<4} {s['status']}")
-        for n in s["notes"]:
+        line = f"{s['source']:<9} 请求 {s['requests']:<3} 抓取 {s['fetched']:<4} 窗口内 {s['kept']:<4} {s['status']}"
+        c = s.get("comments")
+        if c:
+            line += f" | 评论 成功{c.get('done', 0)} 失败{c.get('failed', 0)} 跳过{c.get('skipped', 0)}"
+        log(line)
+        for n in s["notes"] + (c["notes"] if c else []):
             log(f"          提示：{n}")
     log(f"\n输出目录：{out_dir}")
 

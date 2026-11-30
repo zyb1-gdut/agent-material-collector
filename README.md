@@ -6,10 +6,29 @@
 
 ## 当前进度
 
-目前实现的是第一阶段：按时间范围和关键词拉取帖子列表与热度。
+- 已完成：五个来源的列表采集、关键词筛选、热度指标、网页启动与浏览、Markdown 和 Excel 导出；GitHub、LINUX DO、V2EX、掘金四个来源的代表评论采集（含断点续跑）
+- 尚未实现：CSDN 评论采集、SQLite 存储、评分排序、LLM 提炼观点
 
-- 已完成：五个来源的列表采集、关键词筛选、热度指标、网页启动与浏览、Markdown 和 Excel 导出
-- 尚未实现：评论区采集、GitHub 的 README 和 Issues 抓取、SQLite 存储、评分排序、LLM 提炼观点
+## 评论采集（第二阶段）
+
+列表阶段结束后，只对每个来源热度靠前的少量帖子抓代表评论（默认 GitHub 12、LINUX DO 10、V2EX 10、掘金 8，共约 40 条，可在 `config.yaml` 的 `comments.quota` 调整）。
+
+| 来源 | 每条素材的请求数 | 取法 |
+|---|---|---|
+| LINUX DO | 1 | 回复不超过 20 楼取全部；更多时用 `filter=summary` 取精选热门回复。解析前先剥离引用块，避免“引用长文加两字回复”混过过滤 |
+| V2EX | 1 | 接口没有点赞数，用“该楼层作者在后续楼层被 @ 的次数”加字数、转折词排序 |
+| 掘金 | 1 | 取点赞最高的评论 |
+| GitHub | 3 | README 摘要写进 `summary`；`top_comments` 只放高互动 Issues（排除 PR）和最新 Release，并标明类型 |
+
+筛选规则：去掉引用、链接、标点后少于 15 字的评论，以及“感谢分享、+1、分母、前排”这类水评；按点赞取前 5 条，另外保留回复最多的一条，以及含“但是、踩坑、不建议、翻车”等转折词的评论，因为选题价值常在分歧里。
+
+每处理完一条就写入 `comments_state.json`，状态为 `done`、`skipped`（没有符合条件的评论）或 `failed`。同一来源连续失败 3 次会停止该来源。中断或失败后用 `--resume` 只补做未完成的部分：
+
+```bash
+python collect.py --resume 20261130_153000
+```
+
+不想抓评论时加 `--no-comments`。Excel 的“代表评论”列只放前 3 条、单条约 120 字，完整评论在网页展开区和 Markdown 里。
 
 ## 各来源的采集方式
 
@@ -79,6 +98,9 @@ python collect.py --days 3 --sources github,juejin
 | `--start` / `--end` | 指定起止时间，如 `2026-11-20` 或 `2026-11-20T08:00`，按东八区解析 |
 | `--mode` | `created` 只要窗口内新发布的，`active` 包含窗口内有更新或回复的旧帖 |
 | `--sources` | 逗号分隔，可选 `github,linux_do,v2ex,juejin,csdn` |
+| `--no-comments` | 只采集列表，不抓评论 |
+| `--resume 运行ID` | 接着某次采集继续抓评论，只重试未完成和失败的 |
+| `--no-proxy` | 忽略 `.env` 里的代理，排查网络时用 |
 
 ## 输出
 
@@ -86,7 +108,8 @@ python collect.py --days 3 --sources github,juejin
 
 - `result.xlsx`：「全部」加各来源各一个工作表，带筛选和冻结首行，时间为真实日期格式
 - `result.md`：运行情况加各来源的素材表格
-- `posts.json`：统一结构的完整数据，包含精确时间、各项指标、命中关键词和附加字段
+- `posts.json`：统一结构的完整数据，包含精确时间、各项指标、命中关键词、代表评论和评论状态
+- `comments_state.json`：评论阶段的逐条状态，供断点续跑使用
 - `stats.json`：时间窗口、各来源的请求数、抓取数、保留数、状态和提示
 
 ## 调整筛选规则
@@ -114,7 +137,8 @@ config.yaml           关键词与各来源配置
 diagnose.py           网络诊断脚本
 web/index.html        网页界面
 agent_collector/
-  adapters/           五个来源的适配器
+  adapters/           五个来源的列表适配器
+  comments/           评论抓取、筛选与断点续跑
   export.py           Markdown 与 Excel 导出
   models.py           统一数据模型与时间窗口
   keywords.py         关键词匹配
@@ -127,4 +151,4 @@ agent_collector/
 
 ## 后续计划
 
-收紧过滤以去除批量水文和疑似刷星的仓库，加入评论采集与高赞回复筛选，数据入 SQLite，并用 LLM 提炼每条素材的看点、争议和可写角度。
+收紧过滤以去除批量水文和疑似刷星的仓库，补上 CSDN 评论，数据入 SQLite，并用 LLM 提炼每条素材的看点、争议和可写角度。

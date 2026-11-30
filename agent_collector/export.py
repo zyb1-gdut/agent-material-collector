@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from openpyxl import Workbook
@@ -21,8 +22,32 @@ COLS = [  # 表头, 取值函数, 列宽
     ("收藏/Star", lambda p: p.stars_or_collects, 10),
     ("日均涨星(估)", lambda p: p.extra.get("stars_per_day", ""), 12),
     ("命中关键词", lambda p: ", ".join(p.matched_keywords), 22),
-    ("摘要", lambda p: p.summary.replace("\n", " ")[:300], 60),
+    ("摘要", lambda p: p.summary.replace("\n", " ")[:400], 60),
+    ("代表评论", lambda p: xlsx_comments(p), 70),
+    ("评论状态", lambda p: STATUS.get(p.comments_status, ""), 10),
 ]
+
+STATUS = {"done": "已抓取", "failed": "失败", "skipped": "跳过"}
+
+
+def _label(c: dict) -> str:
+    t = c.get("type", "reply")
+    if t == "issue":
+        return f"Issue·{c['replies']}评论" + ("·已关闭" if "已关闭" in "".join(c.get("tags", [])) else "")
+    if t == "release":
+        return "Release"
+    bits = ([f"赞{c['likes']}"] if c.get("likes") else []) + c.get("tags", [])
+    return "·".join(bits) or "评论"
+
+
+def xlsx_comments(p, n: int = 3, width: int = 120) -> str:
+    """Excel 只放前 3 条、单条约 120 字，完整评论看网页和 Markdown。"""
+    rows = []
+    for c in p.top_comments[:n]:
+        text = re.sub(r"\s+", " ", re.sub(r"https?://\S+", "[链接]", c["content"])).strip()
+        text = text if len(text) <= width else text[:width].rstrip() + "…"
+        rows.append(f"[{_label(c)}] {c['author']}：{text}")
+    return "\n".join(rows)
 
 
 def _cell(s: str) -> str:
@@ -36,7 +61,7 @@ def write_markdown(path: Path, window, results: dict, stats: list):
     for s in stats:
         L.append(f"| {NAMES.get(s['source'], s['source'])} | {s['requests']} | {s['fetched']} | {s['kept']} | {_cell(s['status'])} |")
     for s in stats:
-        for n in s["notes"]:
+        for n in s["notes"] + (s.get("comments") or {}).get("notes", []):
             L.append(f"\n> {NAMES.get(s['source'])}：{n}")
     head = ["标题", "发布时间", "浏览", "点赞", "评论/回复", "收藏/Star", "命中关键词", "摘要"]
     for name, posts in results.items():
@@ -50,6 +75,14 @@ def write_markdown(path: Path, window, results: dict, stats: list):
                 f"[{_cell(p.title)}]({p.url})", f"{p.published_at.astimezone(TZ):%m-%d %H:%M}",
                 str(p.views), str(p.likes), str(p.comments_count), str(p.stars_or_collects),
                 _cell(", ".join(p.matched_keywords)), _cell(p.summary[:150])]) + " |")
+        for p in posts:
+            if not p.top_comments:
+                continue
+            L += ["", f"#### 代表评论：[{_cell(p.title)}]({p.url})", ""]
+            for c in p.top_comments:
+                body = re.sub(r"\s+", " ", c["content"]).strip()
+                where = f"（[原文]({c['url']})）" if c.get("url") else ""
+                L.append(f"- **[{_label(c)}] {c['author']}**{where}：{body}")
     path.write_text("\n".join(L), encoding="utf-8")
 
 
@@ -70,7 +103,7 @@ def write_xlsx(path: Path, window, results: dict):
         for row in ws.iter_rows(min_row=2):
             for cell in row:
                 cell.font = font
-                cell.alignment = Alignment(vertical="top", wrap_text=cols[cell.column - 1][0] in ("标题", "摘要"))
+                cell.alignment = Alignment(vertical="top", wrap_text=cols[cell.column - 1][0] in ("标题", "摘要", "代表评论"))
                 if cols[cell.column - 1][0] in ("发布时间", "最近更新"):
                     cell.number_format = "yyyy-mm-dd hh:mm"
                 if cols[cell.column - 1][0] == "链接":

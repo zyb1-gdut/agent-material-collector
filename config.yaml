@@ -27,6 +27,11 @@ exclude_title:
   - 限时优惠
   - 加群
 
+comments:                      # 第二阶段：只对每个来源热度前 N 条抓代表评论
+  quota: {github: 12, linux_do: 10, v2ex: 10, juejin: 8}   # 总量约 40 条
+  top_n: 5                     # 按点赞（V2EX 按被 @ 次数）取前几条，另加回复最多和含转折词的评论
+  min_chars: 15                # 去掉引用、链接、标点后少于这个字数的算水评
+
 sources:
   github:
     use_proxy: true

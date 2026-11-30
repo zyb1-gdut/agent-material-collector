@@ -94,6 +94,8 @@ def build_command(body: dict) -> tuple[list[str], str]:
         cmd += ["--hours", str(hours)]
 
     cmd += ["--top", "500"]
+    if body.get("comments") is False:
+        cmd.append("--no-comments")
     return cmd, run_id
 
 

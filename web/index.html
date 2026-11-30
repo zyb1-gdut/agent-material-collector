@@ -102,6 +102,13 @@
   .nums { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 12px; align-content: start; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; padding-top: 4px; }
   .nums b { font-weight: 600; color: var(--ink); font-size: 14px; margin-right: 3px; }
   .heat { position: absolute; left: 0; bottom: -1px; height: 3px; background: currentColor; opacity: .85; }
+  .cmts { margin-top: 8px; font-size: 13px; }
+  .cmts summary { cursor: pointer; color: var(--go); font-weight: 600; }
+  .cmt { margin: 8px 0 0 2px; padding-left: 10px; border-left: 2px solid var(--rule); }
+  .cmt .ch { font-size: 12px; color: var(--ink-3); }
+  .cmt .ch b { color: var(--ink-2); font-weight: 600; }
+  .cmt .ct { margin-top: 2px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 78ch; }
+  .cfail { margin: 6px 0 0; font-size: 12px; color: var(--stop); }
   .empty { padding: 56px 0; color: var(--ink-2); max-width: 46ch; }
   .empty strong { display: block; font: 600 17px/1.4 var(--serif); color: var(--ink); margin-bottom: 4px; }
 
@@ -150,6 +157,11 @@
     <fieldset>
       <legend>来源</legend>
       <div id="sources"></div>
+    </fieldset>
+
+    <fieldset>
+      <label class="src"><input type="checkbox" id="withComments" checked>同时采集代表评论
+        <span class="why">只对每个来源热度靠前的几条抓，会多花几分钟</span></label>
     </fieldset>
 
     <button class="go" id="go" type="button">开始采集</button>
@@ -250,7 +262,7 @@ function formBody() {
   const sources = [...document.querySelectorAll("#sources input:checked")].map(i => i.value);
   if (!sources.length) throw new Error("至少选一个来源");
   const range = document.querySelector("input[name=range]:checked").value;
-  const body = { sources, mode: document.querySelector("input[name=mode]:checked").value };
+  const body = { sources, mode: document.querySelector("input[name=mode]:checked").value, comments: $("withComments").checked };
   if (range === "custom") {
     if (!$("start").value) throw new Error("请选择开始日期");
     body.start = $("start").value;
@@ -338,9 +350,10 @@ function renderRunbar(data) {
   for (const s of st?.stats || []) {
     const c = document.createElement("span");
     const bad = s.status !== "ok"; c.className = bad ? "bad" : "";
-    c.textContent = `${PLATFORMS[s.source]?.name || s.source} ${s.kept} 条` + (bad ? "，" + s.status : "");
+    c.textContent = `${PLATFORMS[s.source]?.name || s.source} ${s.kept} 条` + (bad ? "，" + s.status : "")
+      + (s.comments ? `，评论 ${s.comments.done || 0} 成功` + (s.comments.failed ? ` ${s.comments.failed} 失败` : "") : "");
     chips.append(c);
-    for (const n of s.notes) { const p = document.createElement("p"); p.textContent = `${PLATFORMS[s.source]?.name}：${n}`; notes.append(p); hasNotes = true; }
+    for (const n of s.notes.concat(s.comments?.notes || [])) { const p = document.createElement("p"); p.textContent = `${PLATFORMS[s.source]?.name}：${n}`; notes.append(p); hasNotes = true; }
   }
   notes.hidden = !hasNotes;
 }
@@ -376,6 +389,23 @@ function highlight(el, text, kws) {
     last = m.index + m[0].length;
   }
   if (last < text.length) el.append(text.slice(last));
+}
+
+function commentBlock(list) {
+  const d = document.createElement("details"); d.className = "cmts";
+  const s = document.createElement("summary"); s.textContent = `代表评论 ${list.length} 条`; d.append(s);
+  for (const c of list) {
+    const row = document.createElement("div"); row.className = "cmt";
+    const head = document.createElement("div"); head.className = "ch";
+    const label = c.type === "issue" ? `Issue，${c.replies} 条评论` : c.type === "release" ? "Release"
+      : [c.likes ? `赞 ${c.likes}` : "", ...(c.tags || [])].filter(Boolean).join("，");
+    const who = document.createElement("b"); who.textContent = c.author || "匿名";
+    head.append(who, label ? "  " + label : "");
+    if (c.url) { const a = document.createElement("a"); a.href = c.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "  查看原文"; head.append(a); }
+    const txt = document.createElement("div"); txt.className = "ct"; txt.textContent = c.content;
+    row.append(head, txt); d.append(row);
+  }
+  return d;
 }
 
 function renderPosts() {
@@ -419,6 +449,8 @@ function renderPosts() {
     if (x.language) add(x.language);
     if (x.tags?.length && p.platform === "linux_do") add(x.tags.slice(0, 3).join("、"));
     body.append(meta);
+    if (p.top_comments?.length) body.append(commentBlock(p.top_comments));
+    else if (p.comments_status === "failed") { const f = document.createElement("p"); f.className = "cfail"; f.textContent = "评论抓取失败，可在命令行用 --resume 重试"; body.append(f); }
 
     const nums = document.createElement("div"); nums.className = "nums";
     const n = (v, label) => { const d = document.createElement("span"); const b = document.createElement("b"); b.textContent = fmtNum(v); d.append(b, label); nums.append(d); };
