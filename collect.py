@@ -17,7 +17,7 @@ from agent_collector.keywords import KeywordMatcher
 from agent_collector.models import TZ, Post, Window
 
 HEAT = {
-    "github": lambda p: p.stars_or_collects,
+    "github": lambda p: p.extra.get("heat_per_day", p.stars_or_collects),  # 日均涨星/Trending 涨星，避免老牌大仓库靠总星数霸榜
     "linux_do": lambda p: p.likes * 3 + p.comments_count,
     "v2ex": lambda p: p.comments_count,
     "juejin": lambda p: p.likes + p.stars_or_collects,
@@ -86,9 +86,27 @@ def stage1(args, cfg, env, window):
             status = f"出错：{e}"
             log(f"  !! {status}")
         fetched = list(adapter.posts.values())
-        kept = [p for p in fetched if window.contains(p) and not matcher.excluded(p.title)
+        kept = [p for p in fetched if (name == "github" or window.contains(p)) and not matcher.excluded(p.title)
                 and (name == "github" or p.matched_keywords)]
         kept.sort(key=HEAT[name], reverse=True)
+        cap = cfg["sources"][name].get("max_per_author")
+        if cap:  # 已按热度排序，同作者只保留最热的前 cap 篇
+            seen, out, dropped = {}, [], 0
+            for p in kept:
+                a = p.extra.get("author_id") or p.extra.get("author")
+                if a:
+                    seen[a] = seen.get(a, 0) + 1
+                    if seen[a] > cap:
+                        dropped += 1
+                        continue
+                out.append(p)
+            kept = out
+            if dropped:
+                adapter.notes.append(f"同一作者最多收录 {cap} 篇，丢弃了 {dropped} 篇")
+        mk = cfg["sources"][name].get("max_keep")
+        if mk and len(kept) > mk:
+            adapter.notes.append(f"按热度只保留前 {mk} 条，截掉了 {len(kept) - mk} 条")
+            kept = kept[:mk]
         results[name] = kept
         stats.append({"source": name, "requests": adapter.requests, "fetched": len(fetched),
                       "kept": len(kept), "status": status, "notes": adapter.notes})

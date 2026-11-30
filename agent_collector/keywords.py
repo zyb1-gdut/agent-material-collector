@@ -8,7 +8,9 @@ class KeywordMatcher:
         self.patterns = []
         for k in keywords:
             if k.isascii():
-                pat = re.compile(r"(?<![A-Za-z])" + re.escape(k), re.I)
+                # 前后都要词边界，只允许尾部带复数 s：MCP4017、mcpxyz 不再误命中 mcp，agents、skills 仍能命中
+                # 不用 \b，因为“MCP协议”里汉字也算 \w，\b 会把它挡掉
+                pat = re.compile(r"(?<![A-Za-z0-9])" + re.escape(k) + r"(?:e?s)?(?![A-Za-z0-9])", re.I)
             else:
                 pat = re.compile(re.escape(k))
             self.patterns.append((k, pat))

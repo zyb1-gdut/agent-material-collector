@@ -21,6 +21,7 @@ COLS = [  # 表头, 取值函数, 列宽
     ("评论/回复", lambda p: p.comments_count, 10),
     ("收藏/Star", lambda p: p.stars_or_collects, 10),
     ("日均涨星(估)", lambda p: p.extra.get("stars_per_day", ""), 12),
+    ("GitHub轨道", lambda p: gh_tracks(p), 22),
     ("命中关键词", lambda p: ", ".join(p.matched_keywords), 22),
     ("摘要", lambda p: p.summary.replace("\n", " ")[:400], 60),
     ("代表评论", lambda p: xlsx_comments(p), 70),
@@ -28,6 +29,22 @@ COLS = [  # 表头, 取值函数, 列宽
 ]
 
 STATUS = {"done": "已抓取", "failed": "失败", "skipped": "跳过"}
+
+
+def gh_tracks(p) -> str:
+    """如 'Trending日榜 +1221；新项目'。非 GitHub 来源为空。"""
+    if p.platform != "github":
+        return ""
+    t = p.extra.get("trending", {})
+    parts = []
+    for track in p.extra.get("tracks", []):
+        if track == "Trending日榜" and "daily" in t:
+            parts.append(f"{track} +{t['daily']}")
+        elif track == "Trending周榜" and "weekly" in t:
+            parts.append(f"{track} +{t['weekly']}")
+        else:
+            parts.append(track)
+    return "；".join(parts)
 
 
 def _label(c: dict) -> str:

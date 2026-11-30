@@ -56,7 +56,7 @@ def run_comments(results: dict, cfg: dict, env: dict, window, out_dir, log) -> d
         report[name] = rep
         cands_by_name[name] = cands
         log(f"\n[评论·{name}] 候选 {len(cands)} 条，待处理 {len(todo)} 条")
-        fetcher, fails = None, 0
+        fetcher, fails, kinds = None, 0, {}
         for i, p in enumerate(todo, 1):
             key = f"{p.platform}:{p.post_id}"
             entry = {"at": datetime.now(TZ).isoformat(), "title": p.title}
@@ -76,9 +76,16 @@ def run_comments(results: dict, cfg: dict, env: dict, window, out_dir, log) -> d
                         entry["summary"] = summary
                     fails = 0
                 except Exception as e:  # 单条失败不影响其它
-                    fails += 1
-                    entry.update(status="failed", error=str(e)[:200])
-                    log(f"  !! {p.title[:30]}：{entry['error']}")
+                    kind = getattr(e, "kind", "其它异常")
+                    kinds[kind] = kinds.get(kind, 0) + 1
+                    if getattr(e, "retryable", True) is False:
+                        # 无权限/已删除：重试也没用，记为跳过，不计入熔断
+                        entry.update(status="skipped", reason=str(e)[:300], kind=kind)
+                        log(f"  -- 跳过 {p.title[:30]}（帖子 {p.post_id}）：{e}")
+                    else:
+                        fails += 1
+                        entry.update(status="failed", error=str(e)[:300], kind=kind)
+                        log(f"  !! 失败 {p.title[:30]}（帖子 {p.post_id}）：{e}")
             state[key] = entry
             save_state(out_dir, state)  # 增量落盘
             apply_state({name: [p]}, state)
@@ -87,6 +94,8 @@ def run_comments(results: dict, cfg: dict, env: dict, window, out_dir, log) -> d
         if fetcher:
             rep["requests"] = fetcher.requests
             rep["notes"] = fetcher.notes
+            if kinds:
+                rep["notes"].append("未成功的原因统计：" + "、".join(f"{k}×{n}" for k, n in kinds.items()))
             if fails >= BREAKER:
                 rep["notes"].append("连续失败触发熔断，剩余帖子未抓取，可用 --resume 重试")
 

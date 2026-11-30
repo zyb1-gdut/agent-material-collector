@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import timezone
 
 from ..http import Fetcher, from_ts, parse_iso, strip_html
@@ -14,6 +15,8 @@ class V2EX(Adapter):
         c = self.cfg
         token = self.env.get("V2EX_TOKEN")
         self.blocked = set(c.get("blocked_nodes", []))
+        self.title_block = [re.compile(p, re.I) for p in c.get("exclude_title_regex", [])]
+        self.title_dropped = 0
         self.fetchers = []
         # v2ex 官方接口，按配置走代理
         official = Fetcher(proxy=self.proxy, headers={"Authorization": f"Bearer {token}"} if token else None,
@@ -31,6 +34,14 @@ class V2EX(Adapter):
                 self._nodes_v1(official, c)
         finally:
             self.requests = sum(f.requests for f in self.fetchers)
+            if self.title_dropped:
+                self.notes.append(f"标题黑名单（求职/招聘/推广）过滤了 {self.title_dropped} 条")
+
+    def _title_blocked(self, title: str) -> bool:
+        if any(rx.search(title) for rx in self.title_block):
+            self.title_dropped += 1
+            return True
+        return False
 
     def _load_node_names(self, f: Fetcher) -> dict:
         try:
@@ -55,7 +66,7 @@ class V2EX(Adapter):
                 for h in hits:
                     s = h["_source"]
                     node = self.node_names.get(s.get("node"), str(s.get("node")))
-                    if node in self.blocked:
+                    if node in self.blocked or self._title_blocked(s["title"]):
                         continue
                     created = parse_iso(s["created"]).replace(tzinfo=timezone.utc)
                     text = strip_html(s.get("content"))
@@ -76,6 +87,8 @@ class V2EX(Adapter):
                     break
 
     def _topic_post(self, t: dict, node: str) -> Post | None:
+        if self._title_blocked(t["title"]):
+            return None
         text = strip_html(t.get("content"))
         kws = self.matcher.match(t["title"], text)
         if not kws:

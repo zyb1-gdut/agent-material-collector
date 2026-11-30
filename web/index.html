@@ -206,7 +206,7 @@
 
 <script>
 const PLATFORMS = {
-  github:   { name: "GitHub",   color: "#24292f", heat: m => m.stars_or_collects },
+  github:   { name: "GitHub",   color: "#24292f", heat: (m, p) => p.extra?.heat_per_day ?? m.stars_or_collects },
   linux_do: { name: "LINUX DO", color: "#a8650d", heat: m => m.likes * 3 + m.comments_count },
   v2ex:     { name: "V2EX",     color: "#4b5563", heat: m => m.comments_count },
   juejin:   { name: "掘金",      color: "#1e6fd9", heat: m => m.likes + m.stars_or_collects },
@@ -411,8 +411,8 @@ function commentBlock(list) {
 function renderPosts() {
   const list = visible(false);
   const maxHeat = {};
-  for (const p of state.posts) maxHeat[p.platform] = Math.max(maxHeat[p.platform] || 1, PLATFORMS[p.platform].heat(p.metrics));
-  const score = p => PLATFORMS[p.platform].heat(p.metrics) / maxHeat[p.platform];
+  for (const p of state.posts) maxHeat[p.platform] = Math.max(maxHeat[p.platform] || 1, PLATFORMS[p.platform].heat(p.metrics, p));
+  const score = p => PLATFORMS[p.platform].heat(p.metrics, p) / maxHeat[p.platform];
   const sorters = {
     heat: (a, b) => score(b) - score(a),
     new: (a, b) => new Date(b.published_at) - new Date(a.published_at),
@@ -446,6 +446,10 @@ function renderPosts() {
     if (Math.abs(new Date(p.updated_at) - new Date(p.published_at)) > 3600e3 && p.platform !== "csdn") add("最近更新 " + ago(p.updated_at));
     if (x.node) add("节点 " + x.node);
     if (x.stars_per_day) add(`平均每天约 ${fmtNum(Math.round(x.stars_per_day))} 星`);
+    if (x.trending?.daily) add(`Trending 日榜 +${fmtNum(x.trending.daily)} 星`);
+    if (x.trending?.weekly) add(`Trending 周榜 +${fmtNum(x.trending.weekly)} 星`);
+    const tr = (x.tracks || []).filter(t => !t.startsWith("Trending"));
+    if (tr.length) add(tr.join("、"));
     if (x.language) add(x.language);
     if (x.tags?.length && p.platform === "linux_do") add(x.tags.slice(0, 3).join("、"));
     body.append(meta);

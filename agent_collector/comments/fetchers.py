@@ -35,6 +35,38 @@ class CommentFetcher:
         raise NotImplementedError
 
 
+class FetchError(Exception):
+    """kind 用于汇总失败原因；retryable=False 表示重试也没用（如无权限），记为 skipped 而不是 failed。"""
+
+    def __init__(self, kind: str, msg: str, retryable: bool = True):
+        super().__init__(msg)
+        self.kind, self.retryable = kind, retryable
+
+
+def classify_discourse(r) -> FetchError:
+    cf = r.headers.get("cf-mitigated")
+    head = r.text[:600]
+    err_type, errors = None, ""
+    try:
+        j = r.json()
+        err_type, errors = j.get("error_type"), "; ".join(j.get("errors") or [])[:100]
+    except Exception:
+        pass
+    if cf or "Just a moment" in head:
+        kind, retry = "Cloudflare 拦截", True
+    elif r.status_code == 429:
+        kind, retry = "被限流(429)", True
+    elif r.status_code in (403, 404, 410) and err_type in ("invalid_access", "not_found", "not_logged_in") or r.status_code in (404, 410):
+        kind, retry = f"无权限或已删除({err_type or r.status_code})", False
+    elif r.status_code >= 500:
+        kind, retry = "服务端错误", True
+    else:
+        kind, retry = f"HTTP {r.status_code}", True
+    detail = (f"HTTP {r.status_code} {kind} | cf-mitigated={cf} retry-after={r.headers.get('retry-after')} "
+             f"error_type={err_type} | {errors or head[:80].replace(chr(10), ' ')}")
+    return FetchError(kind, detail, retry)
+
+
 class LinuxDoComments(CommentFetcher):
     name = "linux_do"
 
@@ -53,10 +85,15 @@ class LinuxDoComments(CommentFetcher):
         big = post.comments_count + 1 > 20
         r = self.f.get(f"https://linux.do/t/{post.post_id}.json", params={"filter": "summary"} if big else None)
         if r.status_code != 200:
-            raise RuntimeError(f"HTTP {r.status_code} cf-mitigated={r.headers.get('cf-mitigated')}")
-        out = []
+            raise classify_discourse(r)
+        out, body = [], None
         for p in r.json()["post_stream"]["posts"]:
-            if p["post_number"] == 1 or p.get("post_type", 1) != 1 or p.get("hidden"):
+            if p["post_number"] == 1:
+                # 主帖正文就在这次响应里，顺手取前 300 字做摘要，不增加请求
+                cooked = re.sub(r'<div class="meta">.*?</div>', "", p["cooked"], flags=re.S)  # 图片灯箱的文件名/尺寸
+                body = F.shorten(F.html_to_text(cooked), 300) or None
+                continue
+            if p.get("post_type", 1) != 1 or p.get("hidden"):
                 continue
             text = F.html_to_text(F.strip_quotes(p["cooked"]))  # 先剥引用块，再算字数
             likes = next((a["count"] for a in p.get("actions_summary", []) if a["id"] == 2), 0)
@@ -65,7 +102,7 @@ class LinuxDoComments(CommentFetcher):
                         "url": f"https://linux.do/t/topic/{post.post_id}/{p['post_number']}"})
         if big:
             self.notes.append(f"{post.post_id} 回复较多，使用 summary 精选模式")
-        return self._select(out), None
+        return self._select(out), body
 
 
 class V2EXComments(CommentFetcher):

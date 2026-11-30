@@ -59,6 +59,7 @@ class CSDN(Adapter):
             stars_or_collects=to_int(x.get("collections")),
             summary=desc,
             matched_keywords=self.matcher.match(title, desc),
-            extra={"author": x.get("nickname") or x.get("author"), "tags": x.get("categoryTags")},
+            extra={"author": x.get("nickname") or x.get("author"), "author_id": x.get("username") or x.get("author"),
+                   "tags": x.get("categoryTags")},
             day_precision=True,
         ))

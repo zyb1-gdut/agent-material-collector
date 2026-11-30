@@ -34,7 +34,7 @@ python collect.py --resume 20261130_153000
 
 | 来源 | 方式 | 需要的凭证 | 说明 |
 |---|---|---|---|
-| GitHub | 官方 Search API，按创建或推送时间过滤 | Token（可选） | 不配 Token 时限流为每分钟 10 次，会很慢 |
+| GitHub | Search API 双轨加 Trending 日榜、周榜 | Token（建议配置） | 新项目轨道：近 30 天创建、窗口内有推送、star 不低于 50；活跃大项目轨道：窗口内有推送、star 不低于 500；Trending 榜单按 Agent 关键词过滤。内置反刷星黑名单，排序按日均涨星而不是总星数 |
 | LINUX DO | 读取板块 JSON 列表，用 curl_cffi 模拟浏览器 | 视网络而定 | 有 Cloudflare 防护，可能需要代理或浏览器 Cookie |
 | V2EX | 第三方搜索服务 sov2ex 加官方节点接口 | Token（可选） | 没有浏览量数据；不配 Token 时每个节点只能取最新 10 条 |
 | 掘金 | 标签最新流接口 | 无 | 只能使用掘金真实存在的标签 |

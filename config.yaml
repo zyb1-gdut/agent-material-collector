@@ -36,9 +36,27 @@ sources:
   github:
     use_proxy: true
     queries: ["ai agent", "agent", "mcp", "multi-agent", "agent skills", "claude code", "agentic", "llm workflow"]
-    pages: 2
-    min_stars_created: 20     # 窗口内新建仓库的最低 star
-    min_stars_active: 300     # 窗口内有推送的仓库的最低 star（避免被老牌大仓库淹没）
+    trending: [daily, weekly]  # GitHub Trending 榜单，再按 Agent 关键词过滤；窗口不足 2 天时自动跳过周榜
+    # 轨道一：新项目 = 近 N 天内创建 + 在所选时间段内有推送 + star 不低于下限
+    new_created_days: 30
+    new_min_stars: 50
+    new_pages: 2
+    # 轨道二：活跃大项目 = 在所选时间段内有推送 + star 不低于下限（创建时间不限）
+    big_min_stars: 500
+    big_pages: 1
+    big_heat_discount: 0.1     # 仅靠“活跃大项目”入选的仓库没有当日涨星数据，排序热度乘以这个系数
+    max_keep: 100              # 按热度排序后最多保留多少个仓库
+    # 反刷星 / 反木马：标题或简介命中任一正则即丢弃（不区分大小写）
+    blacklist:
+      - 'machine[-_ ]?id'
+      - 'pro[-_ ]?reset'
+      - '\bcrack(ed|s)?\b'
+      - 'activator'
+      - 'keygen'
+      - 'download portal'
+      - 'free download'
+      - 'for windows ?(10|11)'      # 额外加的：假冒“XX for Windows 10/11”安装包的典型话术
+    ghost_min_stars: 100           # star 达到此值但 0 fork 且 0 issue 的仓库视为刷星
 
   linux_do:
     use_proxy: true
@@ -53,6 +71,15 @@ sources:
     nodes: [openai, claude, create, programmer, share, qna, tech, aigc, python]
     node_pages: 3             # 仅配置 V2EX_TOKEN 时生效
     blocked_nodes: [jobs, life, money, travel, car, relationship, fit, music, movie, tv, games, pointless, deals]
+    exclude_title_regex:       # 求职与推广帖，标题命中任一正则即丢弃
+      - '[\[【]\s*求职'          # 兼容 [求职]、[求职｜深圳]、【求职】
+      - '招聘'
+      - '中转站'
+      - '进群'
+      - '送.{0,10}元'
+      - '送.{0,10}美元'
+      - '送.{0,10}[$＄刀]'       # 额外加的：赠送 50$ 之类
+      - '抽奖'                  # 额外加的
 
   juejin:
     use_proxy: false
@@ -63,3 +90,4 @@ sources:
     use_proxy: false
     queries: ["AI Agent", "智能体", "MCP", "Claude Code", "多智能体", "Agent 工作流"]
     max_pages: 3
+    max_per_author: 2          # 同一作者单次最多收录几篇，按热度保留最高的
