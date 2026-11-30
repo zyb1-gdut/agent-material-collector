@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
-from ..http import Fetcher, parse_iso, strip_html, to_int
+from ..http import Fetcher, clean_text, parse_iso, strip_html, to_int
 from ..models import Post
 from .base import Adapter
 
@@ -86,7 +86,7 @@ class GitHub(Adapter):
                 platform="github", post_id=full, title=full, url=it["html_url"],
                 published_at=created, updated_at=parse_iso(it["pushed_at"]),
                 comments_count=it.get("open_issues_count", 0), stars_or_collects=it["stargazers_count"],
-                summary=it.get("description") or "", matched_keywords=self.matcher.match(text),
+                summary=clean_text(it.get("description")), matched_keywords=self.matcher.match(text),
                 extra={"forks": it["forks_count"], "language": it.get("language"), "topics": it.get("topics", []),
                        "stars_per_day": per_day, "tracks": [], "trending": {}},
             )

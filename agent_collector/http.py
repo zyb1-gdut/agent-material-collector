@@ -66,6 +66,32 @@ def strip_html(s: str | None) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", s or "")).strip()
 
 
+# 残留的 HTML 属性片段：多行 <img ...> 被逐行处理后，后面几行只剩 src="https://..." width="100" 之类
+_ATTR = re.compile(
+    r"""\b(?:src|srcset|href|alt|title|class|id|style|target|rel|loading|data-[\w-]+)\s*=\s*(?:"[^"]*"|'[^']*')"""
+    r"""|\b(?:width|height|align|valign)\s*=\s*["']?[\w%]+["']?""", re.I)
+_TAG_FRAGMENT = re.compile(
+    r"</?(?:img|a|p|br|div|span|picture|source|details|summary|table|tr|td|th|h[1-6]|b|i|em|strong|code|pre|"
+    r"center|sub|sup|video|svg|kbd|ul|ol|li)\b|\"\s*/?>|\s/>", re.I)
+_INVISIBLE = re.compile(r"[​-‍⁠﻿]")
+
+
+def clean_text(s: str | None) -> str:
+    """摘要清洗：解码 HTML 实体 → 去标签 → 去残留属性/标签碎片 → 规整空白，输出单行文本。"""
+    s = s or ""
+    for _ in range(2):  # 兼容 &amp;nbsp; 这类被二次编码的实体
+        u = html.unescape(s)
+        if u == s:
+            break
+        s = u
+    s = re.sub(r"<!--.*?-->", "", s, flags=re.S)
+    s = re.sub(r"</?[A-Za-z][^>]*>", "", s)
+    s = _ATTR.sub("", s)
+    s = _TAG_FRAGMENT.sub("", s)
+    s = _INVISIBLE.sub("", s).replace("\xa0", " ")
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def parse_iso(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 

@@ -5,9 +5,9 @@
 from __future__ import annotations
 
 import re
-from datetime import timezone
+from datetime import datetime, timedelta, timezone
 
-from ..http import Fetcher
+from ..http import Fetcher, clean_text, parse_iso
 from . import filters as F
 
 
@@ -196,7 +196,7 @@ class GitHubComments(CommentFetcher):
                 continue
             line = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", line)          # 图片
             line = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", line)        # 链接保留文字
-            line = re.sub(r"<[^>]+>", "", line)
+            line = clean_text(line)                                    # 实体解码 + 标签/属性残渣
             line = re.sub(r"^[#>\-\*\s]+", "", line).replace("**", "").replace("`", "").strip()
             if len(line) < 15 or line.count("·") >= 2 or line.count("|") >= 2:  # 太短或是导航栏
                 continue
@@ -216,7 +216,23 @@ class GitHubComments(CommentFetcher):
             if snip:
                 summary = (post.summary + "\n" if post.summary else "") + "README：" + snip
 
-        since = self.window.start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        now = datetime.now(timezone.utc)
+        stale_days = self.src_cfg.get("release_stale_days", 60)
+        recent_days = self.src_cfg.get("issue_recent_days", 30)
+
+        # 先取最新 Release，用它的新旧决定 Issue 的时间范围（请求数不变，仍是每仓库 3 次）
+        release = None
+        r = self._get(f"{repo}/releases", params={"per_page": 1})
+        if r.status_code == 200:
+            release = next((x for x in r.json()[:1] if not x.get("draft")), None)
+        stale = False
+        if release and release.get("published_at"):
+            stale = (now - parse_iso(release["published_at"])).days > stale_days
+
+        # Release 过期：只看近 recent_days 天有更新的 Issue；否则沿用所选时间窗口的起点
+        since_dt = now - timedelta(days=recent_days) if stale else self.window.start.astimezone(timezone.utc)
+        since = since_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        issues_out = []
         r = self._get(f"{repo}/issues", params={"sort": "comments", "state": "all", "per_page": 20, "since": since})
         if r.status_code == 200:
             issues = [i for i in r.json() if "pull_request" not in i]
@@ -226,20 +242,20 @@ class GitHubComments(CommentFetcher):
                 if i["comments"] < 2 and i["reactions"]["total_count"] < 3:
                     continue  # 不够“高互动”
                 body = F.html_to_text(i.get("body") or "")
-                out.append({"author": i["user"]["login"], "likes": i["reactions"]["total_count"],
-                            "replies": i["comments"], "content": F.shorten(f"{i['title']}：{body}", 300),
-                            "floor": i["number"], "type": "issue", "url": i["html_url"],
-                            "tags": ["Issue" if i["state"] == "open" else "Issue(已关闭)"]})
+                issues_out.append({"author": i["user"]["login"], "likes": i["reactions"]["total_count"],
+                                   "replies": i["comments"], "content": F.shorten(clean_text(f"{i['title']}：{body}"), 300),
+                                   "floor": i["number"], "type": "issue", "url": i["html_url"],
+                                   "tags": ["Issue" if i["state"] == "open" else "Issue(已关闭)"]})
+        out.extend(issues_out)
 
-        r = self._get(f"{repo}/releases", params={"per_page": 1})
-        if r.status_code == 200:
-            for rel in r.json()[:1]:
-                if rel.get("draft"):
-                    continue
-                body = F.html_to_text(rel.get("body") or "")
-                out.append({"author": (rel.get("author") or {}).get("login", ""), "likes": 0, "replies": 0,
-                            "content": F.shorten(f"{rel.get('name') or rel['tag_name']}（{(rel.get('published_at') or '')[:10]}）：{body}", 300),
-                            "floor": 0, "type": "release", "url": rel["html_url"], "tags": ["Release"]})
+        # Release 新鲜：照常展示；过期：只有近期没有活跃 Issue 时才退回展示它
+        if release and (not stale or not issues_out):
+            body = F.html_to_text(release.get("body") or "")
+            label = f"{release.get('name') or release['tag_name']}（{(release.get('published_at') or '')[:10]}）"
+            out.append({"author": (release.get("author") or {}).get("login", ""), "likes": 0, "replies": 0,
+                        "content": F.shorten(clean_text(f"{label}：{body}"), 300),
+                        "floor": 0, "type": "release", "url": release["html_url"],
+                        "tags": ["Release（较旧）"] if stale else ["Release"]})
         return out, summary
 
 

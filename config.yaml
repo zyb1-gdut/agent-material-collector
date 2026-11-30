@@ -45,7 +45,9 @@ sources:
     big_min_stars: 500
     big_pages: 1
     big_heat_discount: 0.1     # 仅靠“活跃大项目”入选的仓库没有当日涨星数据，排序热度乘以这个系数
-    max_keep: 100              # 按热度排序后最多保留多少个仓库
+    max_keep: 35               # 按热度排序后最多保留多少个仓库（调小可减少后排老牌常青库占位）
+    release_stale_days: 60     # 最新 Release 距今超过这么多天就算过期，代表评论优先展示近期 Issue
+    issue_recent_days: 30      # “近期 Issue”指这么多天内有更新且高互动的 Issue
     # 反刷星 / 反木马：标题或简介命中任一正则即丢弃（不区分大小写）
     blacklist:
       - 'machine[-_ ]?id'
