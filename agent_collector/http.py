@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 import random
 import re
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -12,6 +13,50 @@ UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
+
+
+_tls = threading.local()
+
+
+class Track:
+    """给一段代码计时，并统计其中所有 Fetcher 请求花在哪：
+
+        with Track() as t:
+            ...
+        t.sec 总耗时；t.wait 请求之间的礼貌间隔；t.backoff 失败后的重试退避；t.net 真正等网络的时间；
+        t.requests 请求次数；t.retries 重试次数；t.errors 请求异常次数（超时、连接失败等）
+
+    按线程隔离，所以多个来源并行采集时各自的数字互不干扰。可以嵌套，内层结束后会累加进外层。
+    """
+
+    def __enter__(self):
+        self.t0 = time.time()
+        self.sec = self.wait = self.backoff = self.net = 0.0
+        self.requests = self.retries = self.errors = 0
+        self._prev = getattr(_tls, "cur", None)
+        _tls.cur = self
+        return self
+
+    def __exit__(self, *exc):
+        self.sec = time.time() - self.t0
+        _tls.cur = self._prev
+        if self._prev is not None:
+            p = self._prev
+            p.wait += self.wait; p.backoff += self.backoff; p.net += self.net
+            p.requests += self.requests; p.retries += self.retries; p.errors += self.errors
+
+    def as_dict(self) -> dict:
+        return {"sec": round(self.sec, 1), "requests": self.requests, "wait": round(self.wait, 1),
+                "backoff": round(self.backoff, 1), "net": round(self.net, 1), "retries": self.retries,
+                "errors": self.errors}
+
+
+def _sleep(seconds: float, field: str):
+    t0 = time.time()
+    time.sleep(seconds)
+    cur = getattr(_tls, "cur", None)
+    if cur is not None:
+        setattr(cur, field, getattr(cur, field) + time.time() - t0)
 
 
 class Fetcher:
@@ -36,21 +81,39 @@ class Fetcher:
 
     def request(self, method, url, **kw):
         last_exc = None
+        cur = getattr(_tls, "cur", None)
         for attempt in range(self.retries + 1):
             if self.requests:
-                time.sleep(random.uniform(*self.delay))
+                _sleep(random.uniform(*self.delay), "wait")
             self.requests += 1
+            if cur is not None:
+                cur.requests += 1
+                if attempt:
+                    cur.retries += 1
+            t0 = time.time()
             try:
                 r = self.session.request(method, url, **kw)
             except Exception as e:
                 last_exc = e
-                time.sleep(self.backoff * (attempt + 1) / 3)
+                if cur is not None:
+                    cur.net += time.time() - t0
+                    cur.errors += 1
+                _sleep(self.backoff * (attempt + 1) / 3, "backoff")
                 continue
+            if cur is not None:
+                cur.net += time.time() - t0
             retry_after = r.headers.get("retry-after")
             should_retry = r.status_code in self.retry_statuses or (r.status_code == 403 and retry_after)
+            if r.headers.get("cf-mitigated"):
+                # Cloudflare 的人机验证页是针对 IP/行为的确定性拦截，等一两分钟再试几乎不会变：只短等 10 秒重试 1 次，
+                # 别像限流那样一路退避到几分钟（实测过：一个请求白白等了 2 分 30 秒）
+                if should_retry and attempt < min(self.retries, 1):
+                    _sleep(min(self.backoff, 10), "backoff")
+                    continue
+                return r
             if should_retry and attempt < self.retries:
                 wait = int(retry_after) if retry_after and retry_after.isdigit() else self.backoff * (attempt + 1)
-                time.sleep(min(wait, 90))
+                _sleep(min(wait, 90), "backoff")
                 continue
             return r
         raise RuntimeError(f"请求失败 {url}: {last_exc}")
@@ -74,6 +137,21 @@ _TAG_FRAGMENT = re.compile(
     r"</?(?:img|a|p|br|div|span|picture|source|details|summary|table|tr|td|th|h[1-6]|b|i|em|strong|code|pre|"
     r"center|sub|sup|video|svg|kbd|ul|ol|li)\b|\"\s*/?>|\s/>", re.I)
 _INVISIBLE = re.compile(r"[​-‍⁠﻿]")
+
+
+_PROMO_FULL = re.compile(
+    r"本帖使用社区开源推广.*?以下为项目介绍正文内容[，,]?\s*AI\s*生成[、，,]?\s*润色内容已使用截图方式发出[。.]?", re.S)
+_PROMO_HEAD = re.compile(r"本帖使用社区开源推广.*", re.S)
+
+
+def strip_linuxdo_promo(text: str | None) -> str:
+    """去掉 LINUX DO「开源推广」帖开头那段固定的声明模板，只留项目介绍本身。
+
+    完整模板有明确的结束句；摘录被截断时找不到结束句，就从模板开头起整段丢弃（不留半截声明）。
+    """
+    s = _PROMO_FULL.sub("", text or "", count=1)
+    s = _PROMO_HEAD.sub("", s, count=1)
+    return s.strip()
 
 
 def clean_text(s: str | None) -> str:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ..http import Fetcher, parse_iso, strip_html
+from ..http import Fetcher, parse_iso, strip_html, strip_linuxdo_promo
 from ..models import Post
 from .base import Adapter
 
@@ -51,7 +51,7 @@ class LinuxDo(Adapter):
                 if not t.get("pinned") and (created if created_mode else updated) >= start:
                     fresh += 1
                 tags = [x["name"] if isinstance(x, dict) else x for x in t.get("tags", [])]
-                excerpt = strip_html(t.get("excerpt"))
+                excerpt = strip_linuxdo_promo(strip_html(t.get("excerpt")))
                 kws = self.matcher.match(t["title"], " ".join(tags), excerpt)
                 if not kws:
                     continue

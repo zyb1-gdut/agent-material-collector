@@ -1,3 +1,5 @@
+parallel_sources: 5            # 第一阶段（抓列表）几个来源同时跑。各来源访问不同站点，互不影响；设成 1 就恢复成逐个来源采集
+
 keywords:
   - agent
   - agentic
@@ -28,9 +30,30 @@ exclude_title:
   - 加群
 
 comments:                      # 第二阶段：只对每个来源热度前 N 条抓代表评论
-  quota: {github: 12, linux_do: 10, v2ex: 10, juejin: 8}   # 总量约 40 条
+  quota: {github: 12, linux_do: 10, v2ex: 10, juejin: 8}   # 总量约 40 条；名额优先给 🆕 新上榜和 📈 热度飙升，不够再用老面孔补
+  never: [csdn]                # 永久不采集评论的来源：CSDN 评论几乎全是水评，不值得请求（导出里显示“不采集”）
+  old_fill_min_comments: 3     # 新上榜/飙升不够名额时，用没有缓存的老面孔补位，但评论数要达到这个数（GitHub 不限）；不够就不硬凑
   top_n: 5                     # 按点赞（V2EX 按被 @ 次数）取前几条，另加回复最多和含转折词的评论
   min_chars: 15                # 去掉引用、链接、标点后少于这个字数的算水评
+
+history:                       # 历史库：给素材打 🆕 新上榜 / 📈 热度飙升 / 老面孔 标签
+  path: history.db             # 相对项目根目录；已加入 .gitignore
+  min_gap_hours: 12            # 对比基线必须是至少这么久之前的快照，同一天重复跑不会把刚看过的全标成老面孔
+  comments_cache_days: 14      # 老面孔直接复用历史评论缓存的有效期，超过就不复用
+  surge:                       # 热度飙升阈值：相对基线快照的增量，满足任一条件即算
+    github: {min_delta: 100, min_growth: 0.10, daily_delta: 800}   # 增量>=100 且增幅>=10%；或折算日增量>=800（大库异常暴涨）
+    linux_do: {replies: 10, likes: 10}      # 回复 +10 或 点赞 +10
+    v2ex: {replies: 6}                      # 回复 +6（V2EX 热帖回复基数小）
+    juejin: {likes_collects: 15, replies: 5}   # 点赞+收藏 +15 或 评论 +5
+    csdn: {likes_collects: 15, replies: 5}
+
+translate:                     # GitHub 英文摘要和代表评论的免费谷歌翻译（不消耗 Token）
+  enabled: true                # 总开关；也可以命令行加 --no-translate 临时关掉
+  sources: [github]
+  use_proxy: true              # translate.googleapis.com 在国内通常要走代理（用 .env 里的 PROXY_URL）
+  max_chinese_ratio: 0.2       # 原文中文占比超过这个值就不翻
+  timeout: 10                  # 单次请求超时（秒）
+  max_consecutive_failures: 4  # 连续失败这么多次就停止翻译，剩余保留原文
 
 sources:
   github:
@@ -58,6 +81,10 @@ sources:
       - 'download portal'
       - 'free download'
       - 'for windows ?(10|11)'      # 额外加的：假冒“XX for Windows 10/11”安装包的典型话术
+      - 'download free'            # uplandmiller/claude-code-cli-studio-x64 这类：简介里写 Download Free Windows x64
+      - 'portable setup'           # …Pro Portable Setup Studio Edition
+      - 'setup studio edition'
+      - 'standalone windows'       # …Standalone Windows
     ghost_min_stars: 100           # star 达到此值但 0 fork 且 0 issue 的仓库视为刷星
 
   linux_do:
@@ -73,6 +100,9 @@ sources:
     nodes: [openai, claude, create, programmer, share, qna, tech, aigc, python]
     node_pages: 3             # 仅配置 V2EX_TOKEN 时生效
     blocked_nodes: [jobs, life, money, travel, car, relationship, fit, music, movie, tv, games, pointless, deals]
+    refresh_replies_max: 30    # 用官方接口校准回复数的帖子上限，按发布时间从新到旧取（免登录接口只有 120 次/小时/IP，要给评论阶段留额度）
+    refresh_min_remaining: 20  # 响应头 X-Rate-Limit-Remaining 剩余额度降到这个值（含）以下，或遇到 429，就立刻停止校准
+    dedupe_same_author: 0.5    # 同作者标题相似度达到这个值就视为重发，只留评论最多的一条；0 或删掉表示关闭
     exclude_title_regex:       # 求职与推广帖，标题命中任一正则即丢弃
       - '[\[【]\s*求职'          # 兼容 [求职]、[求职｜深圳]、【求职】
       - '招聘'
@@ -93,3 +123,5 @@ sources:
     queries: ["AI Agent", "智能体", "MCP", "Claude Code", "多智能体", "Agent 工作流"]
     max_pages: 3
     max_per_author: 2          # 同一作者单次最多收录几篇，按热度保留最高的
+    max_keep: 50               # 按热度（点赞+收藏，相同按浏览）排序后最多保留多少篇，避免后半段 0 赞低浏览的文章撑大表格
+    enrich_max: 50             # 入选后读文章页补全摘要和精确发布时间的篇数上限（搜索接口对发布超过一天的文章只给日期、摘要为空）

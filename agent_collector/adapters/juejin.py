@@ -21,6 +21,7 @@ class Juejin(Adapter):
                 tag_id = self._tag_id(f, tag)
                 if not tag_id:
                     self.notes.append(f"掘金未找到标签「{tag}」，已跳过")
+                    self.issues.add("juejin", "列表抓取", "警告", "标签不存在", title=f"标签 {tag}", detail="config.yaml 的 tags 里有掘金不存在的标签")
                     continue
                 cursor = "0"
                 for page in range(c["max_pages"]):

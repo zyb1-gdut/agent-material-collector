@@ -24,7 +24,11 @@ class Post:
     matched_keywords: list = field(default_factory=list)
     day_precision: bool = False
     top_comments: list = field(default_factory=list)
-    comments_status: str = ""  # done | failed | skipped | 空=未处理
+    comments_status: str = ""  # done | failed | skipped | cached(复用历史) | disabled(该来源不采集评论) | 空=未处理
+    dynamic: str = ""          # new 新上榜 | surge 热度飙升 | old 老面孔 | 空=无对比（首次运行或试运行）
+    dynamic_short: str = ""    # 简短增量，如 +260★、+12评
+    summary_orig: str = ""     # 摘要被翻译成中文时，这里保留英文原文
+    dynamic_detail: str = ""   # 如 "+230 星（+12%）"、"首次出现"
 
     @classmethod
     def from_dict(cls, d: dict) -> "Post":
@@ -39,6 +43,8 @@ class Post:
             matched_keywords=d.get("matched_keywords", []),
             day_precision=d["platform"] == "csdn",
             top_comments=d.get("top_comments", []), comments_status=d.get("comments_status", ""),
+            dynamic=d.get("dynamic", ""), dynamic_detail=d.get("dynamic_detail", ""),
+            dynamic_short=d.get("dynamic_short", ""), summary_orig=d.get("summary_orig", ""),
         )
 
     def to_dict(self) -> dict:
@@ -60,6 +66,10 @@ class Post:
             "extra": self.extra,
             "top_comments": self.top_comments,
             "comments_status": self.comments_status,
+            "dynamic": self.dynamic,
+            "dynamic_detail": self.dynamic_detail,
+            "dynamic_short": self.dynamic_short,
+            "summary_orig": self.summary_orig,
         }
 
 

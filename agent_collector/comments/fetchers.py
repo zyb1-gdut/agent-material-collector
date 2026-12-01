@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
-from ..http import Fetcher, clean_text, parse_iso
+from ..http import Fetcher, clean_text, parse_iso, strip_linuxdo_promo
 from . import filters as F
 
 
@@ -38,9 +38,10 @@ class CommentFetcher:
 class FetchError(Exception):
     """kind 用于汇总失败原因；retryable=False 表示重试也没用（如无权限），记为 skipped 而不是 failed。"""
 
-    def __init__(self, kind: str, msg: str, retryable: bool = True):
+    def __init__(self, kind: str, msg: str, retryable: bool = True, status: str = "", summary: str = ""):
         super().__init__(msg)
         self.kind, self.retryable = kind, retryable
+        self.status, self.summary = status, summary   # 状态码、响应摘要（进问题日志）
 
 
 def classify_discourse(r) -> FetchError:
@@ -64,7 +65,11 @@ def classify_discourse(r) -> FetchError:
         kind, retry = f"HTTP {r.status_code}", True
     detail = (f"HTTP {r.status_code} {kind} | cf-mitigated={cf} retry-after={r.headers.get('retry-after')} "
              f"error_type={err_type} | {errors or head[:80].replace(chr(10), ' ')}")
-    return FetchError(kind, detail, retry)
+    h = r.headers
+    body_text = errors or re.sub(r"<[^>]+>|\s+", " ", head).strip()
+    summary = (f"cf-mitigated={cf}; retry-after={h.get('retry-after')}; server={h.get('server')}; "
+               f"content-type={h.get('content-type')}; error_type={err_type}; body={body_text[:160]}")
+    return FetchError(kind, detail, retry, status=str(r.status_code), summary=summary)
 
 
 class LinuxDoComments(CommentFetcher):
@@ -91,7 +96,7 @@ class LinuxDoComments(CommentFetcher):
             if p["post_number"] == 1:
                 # 主帖正文就在这次响应里，顺手取前 300 字做摘要，不增加请求
                 cooked = re.sub(r'<div class="meta">.*?</div>', "", p["cooked"], flags=re.S)  # 图片灯箱的文件名/尺寸
-                body = F.shorten(F.html_to_text(cooked), 300) or None
+                body = F.shorten(strip_linuxdo_promo(F.html_to_text(cooked)), 300) or None  # 先剥推广声明模板再截断
                 continue
             if p.get("post_type", 1) != 1 or p.get("hidden"):
                 continue

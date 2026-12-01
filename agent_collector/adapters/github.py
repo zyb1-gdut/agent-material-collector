@@ -4,6 +4,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from ..http import Fetcher, clean_text, parse_iso, strip_html, to_int
+from ..issues import classify, status_of
 from ..models import Post
 from .base import Adapter
 
@@ -44,10 +45,13 @@ class GitHub(Adapter):
                     fn(*fetchers)
                 except Exception as e:  # 一条轨道失败不拖垮另一条
                     errors.append(f"{label} 失败：{e}")
+                    self.issues.add("github", f"列表抓取·{label}", "失败", classify(e), status=status_of(str(e)),
+                                    detail=str(e))
                     self.log(f"  !! {errors[-1]}")
         finally:
             self.requests = search.requests + core.requests + web.requests
         self.notes += errors
+        self.dropped_count = len(self.dropped)
         if self.dropped:
             for name, why in self.dropped:
                 self.log(f"  过滤 {name}（{why}）")
@@ -155,10 +159,14 @@ class GitHub(Adapter):
             r = web.get("https://github.com/trending", params={"since": period})
             if r.status_code != 200:
                 self.notes.append(f"Trending {period} HTTP {r.status_code}，已跳过")
+                self.issues.add("github", "列表抓取·Trending", "警告", f"HTTP {r.status_code}",
+                                title=f"Trending {period}", url="https://github.com/trending", status=str(r.status_code))
                 continue
             items = self.parse_trending(r.text)
             if not items:
                 self.notes.append(f"Trending {period} 解析到 0 个仓库，页面结构可能已变化")
+                self.issues.add("github", "列表抓取·Trending", "警告", "解析到 0 个仓库", title=f"Trending {period}",
+                                detail="页面结构可能已变化")
                 continue
             hit = 0
             for t in items:
@@ -167,6 +175,8 @@ class GitHub(Adapter):
                 rr = core.get(f"https://api.github.com/repos/{t['name']}")
                 if rr.status_code != 200:
                     self.notes.append(f"Trending 仓库 {t['name']} 详情 HTTP {rr.status_code}，已跳过")
+                    self.issues.add("github", "列表抓取·Trending", "警告", f"HTTP {rr.status_code}", title=t["name"],
+                                    url=f"https://github.com/{t['name']}", status=str(rr.status_code), detail=rr.text[:200])
                     continue
                 self._put(rr.json(), TRACK_TREND[period], trending=(period, t["gained"]))
                 hit += 1

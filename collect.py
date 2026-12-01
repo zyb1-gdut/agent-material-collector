@@ -4,7 +4,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -12,9 +15,15 @@ import yaml
 
 from agent_collector.adapters import ADAPTERS
 from agent_collector.comments import run_comments
-from agent_collector.export import write_markdown, write_xlsx
+from agent_collector.dedupe import dedupe_same_author
+from agent_collector.export import output_stem, write_markdown, write_xlsx
+from agent_collector.export import NAMES
+from agent_collector.history import DYNAMIC_LABEL, History
+from agent_collector.http import Track
+from agent_collector.issues import IssueLog, classify, status_of
 from agent_collector.keywords import KeywordMatcher
 from agent_collector.models import TZ, Post, Window
+from agent_collector.translate import Translator
 
 HEAT = {
     "github": lambda p: p.extra.get("heat_per_day", p.stars_or_collects),  # 日均涨星/Trending 涨星，避免老牌大仓库靠总星数霸榜
@@ -23,6 +32,11 @@ HEAT = {
     "juejin": lambda p: p.likes + p.stars_or_collects,
     "csdn": lambda p: p.likes + p.stars_or_collects,
 }
+
+
+def _fmt(sec) -> str:
+    sec = int(round(sec or 0))
+    return f"{sec // 60}分{sec % 60:02d}秒" if sec >= 60 else f"{sec}秒"
 
 
 def log(msg: str):
@@ -59,58 +73,117 @@ def build_window(args) -> Window:
     return Window(start=start, end=end, mode=args.mode)
 
 
-def save_all(out_dir: Path, run_id: str, window: Window, results: dict, stats: list):
+def save_all(out_dir: Path, run_id: str, window: Window, results: dict, stats: list, issues: IssueLog, meta: dict):
+    now = datetime.now(TZ)
+    meta["finished_at"] = now.isoformat(timespec="seconds")
+    meta["duration_sec"] = round(meta.get("prior_sec", 0) + (time.time() - meta["_t0"]), 1)
+    public_meta = {k: v for k, v in meta.items() if not k.startswith("_")}
     (out_dir / "stats.json").write_text(json.dumps({
         "run_id": run_id,
-        "finished_at": datetime.now(TZ).isoformat(),
+        "finished_at": meta["finished_at"],
         "window": {"start": window.start.isoformat(), "end": window.end.isoformat(), "mode": window.mode},
+        "meta": public_meta,
         "stats": stats,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "posts.json").write_text(
         json.dumps([p.to_dict() for ps in results.values() for p in ps], ensure_ascii=False, indent=2),
         encoding="utf-8")
-    write_markdown(out_dir / "result.md", window, results, stats)
-    write_xlsx(out_dir / "result.xlsx", window, results)
+    issues.save(out_dir)
+    for stale in list(out_dir.glob("* 技术素材采集.*")) + [out_dir / "result.md", out_dir / "result.xlsx"]:
+        stale.unlink(missing_ok=True)  # --resume 时时间范围不变，但清掉旧命名的残留，避免同一目录里出现两份
+    stem = output_stem(window)
+    write_markdown(out_dir / f"{stem}.md", window, results, stats)
+    write_xlsx(out_dir / f"{stem}.xlsx", window, results, stats=stats, issues=issues.items, meta=public_meta)
 
 
-def stage1(args, cfg, env, window):
-    matcher = KeywordMatcher(cfg["keywords"], cfg.get("exclude_title", []))
-    results, stats = {}, []
-    for name in [s.strip() for s in args.sources.split(",") if s.strip()]:
-        log(f"\n[{name}]")
-        adapter = ADAPTERS[name](cfg["sources"][name], env, window, matcher, log)
-        status = "ok"
+def _process_source(name, cfg, env, window, matcher, issues, phases):
+    """一个来源的完整第一阶段：抓列表 → 校准 → 排序去重 → 截断 → 补全。在独立线程里运行，各来源互不等待。"""
+    log(f"\n[{name}]")
+    label = NAMES.get(name, name)
+    adapter = ADAPTERS[name](cfg["sources"][name], env, window, matcher, log)
+    adapter.issues = issues
+    status = "ok"
+    with Track() as t_list:
         try:
             adapter.run()
         except Exception as e:
             status = f"出错：{e}"
             log(f"  !! {status}")
-        fetched = list(adapter.posts.values())
-        kept = [p for p in fetched if (name == "github" or window.contains(p)) and not matcher.excluded(p.title)
-                and (name == "github" or p.matched_keywords)]
-        kept.sort(key=HEAT[name], reverse=True)
-        cap = cfg["sources"][name].get("max_per_author")
-        if cap:  # 已按热度排序，同作者只保留最热的前 cap 篇
-            seen, out, dropped = {}, [], 0
-            for p in kept:
-                a = p.extra.get("author_id") or p.extra.get("author")
-                if a:
-                    seen[a] = seen.get(a, 0) + 1
-                    if seen[a] > cap:
-                        dropped += 1
-                        continue
-                out.append(p)
-            kept = out
-            if dropped:
-                adapter.notes.append(f"同一作者最多收录 {cap} 篇，丢弃了 {dropped} 篇")
-        mk = cfg["sources"][name].get("max_keep")
-        if mk and len(kept) > mk:
-            adapter.notes.append(f"按热度只保留前 {mk} 条，截掉了 {len(kept) - mk} 条")
-            kept = kept[:mk]
-        results[name] = kept
-        stats.append({"source": name, "requests": adapter.requests, "fetched": len(fetched),
-                      "kept": len(kept), "status": status, "notes": adapter.notes})
-    return results, stats
+            issues.add(name, "列表抓取", "失败", classify(e), status=status_of(str(e)), detail=str(e))
+    phases.append({"name": f"{label}·抓取列表", **t_list.as_dict()})
+
+    fetched = list(adapter.posts.values())
+    kept = [p for p in fetched if (name == "github" or window.contains(p)) and not matcher.excluded(p.title)
+            and (name == "github" or p.matched_keywords)]
+    filters = {"黑名单/反刷星/标题过滤": adapter.dropped_count, "窗口/关键词/标题过滤": len(fetched) - len(kept)}
+
+    with Track() as t_fix:
+        try:  # 二次校准（V2EX 的回复数）：必须在排序和去重之前，否则排名和“留评论最多的一条”都建立在过期数字上
+            adapter.refresh(kept)
+        except Exception as e:
+            issues.add(name, "数据校准", "警告", classify(e), status=status_of(str(e)), detail=str(e))
+            log(f"  !! 数据校准失败：{e}")
+    if t_fix.requests:
+        phases.append({"name": f"{label}·数据校准", **t_fix.as_dict()})
+
+    kept.sort(key=lambda p: (HEAT[name](p), p.views), reverse=True)
+    cap = cfg["sources"][name].get("max_per_author")
+    thr = cfg["sources"][name].get("dedupe_same_author")
+    if thr:  # 同作者重发的帖子只留评论最多的一条，必须在评论配额选择之前
+        kept, merged = dedupe_same_author(kept, thr)
+        filters["同作者重发合并"] = merged
+        if merged:
+            adapter.notes.append(f"同作者重复发帖已合并，去掉 {merged} 条")
+    if cap:  # 已按热度排序，同作者只保留最热的前 cap 篇
+        seen, out, dropped = {}, [], 0
+        for p in kept:
+            a = p.extra.get("author_id") or p.extra.get("author")
+            if a:
+                seen[a] = seen.get(a, 0) + 1
+                if seen[a] > cap:
+                    dropped += 1
+                    continue
+            out.append(p)
+        kept = out
+        filters["同作者限额"] = dropped
+        if dropped:
+            adapter.notes.append(f"同一作者最多收录 {cap} 篇，丢弃了 {dropped} 篇")
+    mk = cfg["sources"][name].get("max_keep")
+    if mk and len(kept) > mk:
+        adapter.notes.append(f"按热度只保留前 {mk} 条，截掉了 {len(kept) - mk} 条")
+        filters["按热度截断"] = len(kept) - mk
+        kept = kept[:mk]
+
+    with Track() as t_enrich:  # 只对最终入选的素材补全（CSDN 的摘要和精确发布时间），避免对被截掉的几百篇白白发请求
+        try:
+            adapter.enrich(kept)
+        except Exception as e:
+            issues.add(name, "详情补全", "警告", classify(e), status=status_of(str(e)), detail=str(e))
+            log(f"  !! 详情补全失败：{e}")
+    if t_enrich.requests:
+        phases.append({"name": f"{label}·详情补全", **t_enrich.as_dict()})
+
+    stat = {"source": name, "requests": adapter.requests, "fetched": len(fetched),
+            "kept": len(kept), "status": status, "notes": adapter.notes,
+            "filters": {k: v for k, v in filters.items() if v}}
+    return name, kept, stat
+
+
+def stage1(args, cfg, env, window, issues: IssueLog, phases: list):
+    matcher = KeywordMatcher(cfg["keywords"], cfg.get("exclude_title", []))
+    names = [s.strip() for s in args.sources.split(",") if s.strip()]
+    # 各来源访问的是不同的站点，互不影响，所以并行采集：总耗时取决于最慢的那个来源，而不是所有来源相加
+    workers = max(1, min(int(cfg.get("parallel_sources", 5)), len(names)))
+    t0 = time.time()
+    if workers == 1:
+        done = [_process_source(n, cfg, env, window, matcher, issues, phases) for n in names]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            done = list(ex.map(lambda n: _process_source(n, cfg, env, window, matcher, issues, phases), names))
+    wall = round(time.time() - t0, 1)
+    results = {n: kept for n, kept, _ in done}
+    stats = [st for _, _, st in done]
+    return results, stats, wall
 
 
 def load_run(out_dir: Path):
@@ -121,10 +194,11 @@ def load_run(out_dir: Path):
     results = {st["source"]: [] for st in s["stats"]}
     for d in json.loads((out_dir / "posts.json").read_text(encoding="utf-8")):
         results.setdefault(d["platform"], []).append(Post.from_dict(d))
-    return window, results, s["stats"]
+    return window, results, s["stats"], s.get("meta", {})
 
 
 def main():
+    t0 = time.time()
     ap = argparse.ArgumentParser(description="AI Agent 素材采集（列表+热度，再抓代表评论）")
     ap.add_argument("--days", type=float, default=3)
     ap.add_argument("--hours", type=float)
@@ -138,8 +212,13 @@ def main():
     ap.add_argument("--top", type=int, default=15, help="（保留参数，已不影响输出）")
     ap.add_argument("--run-id", help="输出目录名，默认用当前时间；网页启动时由服务指定")
     ap.add_argument("--no-comments", action="store_true", help="只采集列表，不抓评论")
+    ap.add_argument("--no-translate", action="store_true", help="不翻译 GitHub 的英文摘要和评论（也可在 config.yaml 的 translate.enabled 关掉）")
     ap.add_argument("--resume", metavar="RUN_ID", help="接着某次采集继续抓评论（只重试未完成和失败的）")
     ap.add_argument("--no-proxy", action="store_true", help="忽略 .env 里的 PROXY_URL（排查网络时用）")
+    ap.add_argument("--no-record", action="store_true",
+                    help="试运行：仍会对比历史打标签，但不把这次的结果写进历史库（也不更新评论缓存）")
+    ap.add_argument("--seed-history", nargs="+", metavar="目录",
+                    help="用以前的 output/<运行ID>/ 给历史库打底，然后退出，例如 --seed-history output/2026*")
     args = ap.parse_args()
 
     root = Path(__file__).parent
@@ -148,36 +227,111 @@ def main():
     if args.no_proxy:
         env.pop("PROXY_URL", None)
 
+    hcfg = cfg.get("history", {})
+    hpath = root / hcfg.get("path", "history.db")
+    if hpath.exists() and hpath.stat().st_size > 0 and not args.seed_history:
+        # 正式运行前备份一份（滚动覆盖）：历史库是对比基线的唯一来源，误删或损坏后能直接拷回来
+        shutil.copy2(hpath, hpath.with_name(hpath.name + ".bak"))
+    history = History(hpath, hcfg, record=not (args.no_record or args.seed_history))
+
+    if args.seed_history:
+        dirs = [Path(p) for p in args.seed_history if Path(p).is_dir()]
+        r = history.seed(dirs)
+        log(f"已导入 {r['runs']} 次历史运行，{r['snapshots']} 条快照，{r['comments_cached']} 条评论缓存")
+        if r["skipped"]:
+            log(f"跳过了无法识别的目录：{', '.join(r['skipped'])}")
+        log("提示：旧运行没有 max_keep 截断，里面排名靠后、当时并没展示给你的素材也被记成“见过”，"
+            "它们以后出现会是老面孔而不是新上榜。V2EX 的旧数据回复数不精确，不会用作对比基线。")
+        history.close()
+        return
+
+    meta = {"_t0": t0, "dry_run": bool(args.no_record), "resumed": bool(args.resume),
+            "started_at": datetime.now(TZ).isoformat(timespec="seconds"), "phases": []}
+    phases = meta["phases"]
     if args.resume:
         run_id = args.resume
         out_dir = root / args.out / run_id
-        window, results, stats = load_run(out_dir)
+        window, results, stats, old_meta = load_run(out_dir)
+        meta.update({k: old_meta[k] for k in ("started_at", "dry_run") if k in old_meta})
+        meta["prior_sec"] = old_meta.get("duration_sec", 0)
+        meta["phases"] = phases = list(old_meta.get("phases", []))   # 续跑：保留上次已经记录的阶段耗时
+        meta["resumed"] = True
+        issues = IssueLog.load(out_dir)
         log(f"继续 {run_id} 的评论采集，窗口 {window.start:%m-%d %H:%M} ~ {window.end:%m-%d %H:%M}")
     else:
         window = build_window(args)
         log(f"时间窗口：{window.start:%Y-%m-%d %H:%M} ~ {window.end:%Y-%m-%d %H:%M}（{window.mode}）")
-        results, stats = stage1(args, cfg, env, window)
+        issues = IssueLog()
+        results, stats, wall = stage1(args, cfg, env, window, issues, phases)
+        meta["list_wall_sec"] = wall
+        log(f"\n列表阶段完成，{len(stats)} 个来源并行，实际用时 {_fmt(wall)}")
         run_id = args.run_id or datetime.now(TZ).strftime("%Y%m%d_%H%M%S")
         out_dir = root / args.out / run_id
         out_dir.mkdir(parents=True, exist_ok=True)
-        save_all(out_dir, run_id, window, results, stats)  # 列表阶段先落盘，评论阶段失败也不丢
-
-    if not args.no_comments:
-        report = run_comments(results, cfg, env, window, out_dir, log)
+        # 先对比历史打标签（必须在写入本次快照之前），再落盘，最后才记入历史：
+        # 这样输出写失败时，历史里不会留下“其实你没看到”的记录
+        dyn = history.annotate(results, run_id)
         for s in stats:
-            if s["source"] in report:
-                s["comments"] = report[s["source"]]
-        save_all(out_dir, run_id, window, results, stats)
+            s["dynamic"] = dyn.get(s["source"])
+        save_all(out_dir, run_id, window, results, stats, issues, meta)  # 列表阶段先落盘，评论阶段失败也不丢
+        n = history.record(results, run_id)
+        if args.no_record:
+            log("试运行：本次结果没有写入历史库")
+        elif n:
+            log(f"已把 {n} 条素材的热度快照写入历史库")
 
+    try:
+        if not args.no_comments:
+            report = run_comments(results, cfg, env, window, out_dir, log, history, issues)
+            for s in stats:
+                if s["source"] in report:
+                    s["comments"] = report[s["source"]]
+                    tm = report[s["source"]].get("timing")
+                    if tm:
+                        phases[:] = [x for x in phases if x["name"] != f"{NAMES.get(s['source'], s['source'])}·抓取评论"]
+                        phases.append({"name": f"{NAMES.get(s['source'], s['source'])}·抓取评论", **tm})
+        tcfg = cfg.get("translate", {})
+        if tcfg.get("enabled") and not args.no_translate:
+            posts = [p for src in tcfg.get("sources", ["github"]) for p in results.get(src, [])]
+            if posts:
+                log(f"\n[翻译] 对 {len(posts)} 条 GitHub 素材的英文摘要和代表评论做免费谷歌翻译")
+                try:
+                    with Track() as t_tr:
+                        meta["translate"] = Translator(tcfg, env, history, issues, log).apply(posts)
+                    phases.append({"name": "GitHub·翻译", **t_tr.as_dict()})
+                    log(f"  翻译结果：{meta['translate']}")
+                except Exception as e:  # 翻译是锦上添花，无论如何不能影响已经采到的数据
+                    issues.add("github", "翻译", "失败", classify(e), detail=str(e))
+                    log(f"  !! 翻译环节出错，保留原文：{e}")
+    finally:
+        save_all(out_dir, run_id, window, results, stats, issues, meta)
+        history.close()
+
+    log("\n===== 各阶段耗时（列表阶段是并行的，所以各来源耗时加起来会大于实际用时）=====")
+    for ph in phases:
+        extra = []
+        if ph.get("wait"): extra.append(f"间隔等待 {_fmt(ph['wait'])}")
+        if ph.get("backoff"): extra.append(f"重试退避 {_fmt(ph['backoff'])}")
+        if ph.get("net"): extra.append(f"网络 {_fmt(ph['net'])}")
+        if ph.get("retries"): extra.append(f"重试 {ph['retries']} 次")
+        if ph.get("errors"): extra.append(f"请求异常 {ph['errors']} 次")
+        log(f"  {ph['name']:<14} {_fmt(ph['sec']):>8}  请求 {ph['requests']:<3} " + "，".join(extra))
     log("\n===== 汇总 =====")
     for s in stats:
         line = f"{s['source']:<9} 请求 {s['requests']:<3} 抓取 {s['fetched']:<4} 窗口内 {s['kept']:<4} {s['status']}"
+        d = s.get("dynamic")
+        if d:
+            line += (f" | 🆕{d['new']} 📈{d['surge']} 老{d['old']}" if d["baseline"] else " | 无对比基线")
         c = s.get("comments")
         if c:
-            line += f" | 评论 成功{c.get('done', 0)} 失败{c.get('failed', 0)} 跳过{c.get('skipped', 0)}"
+            line += (f" | 评论 成功{c.get('done', 0)} 复用{c.get('cached', 0)} "
+                     f"失败{c.get('failed', 0)} 跳过{c.get('skipped', 0)}")
         log(line)
         for n in s["notes"] + (c["notes"] if c else []):
             log(f"          提示：{n}")
+    if len(issues):
+        by = {lv: sum(1 for i in issues.items if i["level"] == lv) for lv in ("失败", "跳过", "警告")}
+        log(f"\n问题日志：失败 {by['失败']}、跳过 {by['跳过']}、警告 {by['警告']}，明细见 Excel 最后一页「问题日志」")
     log(f"\n输出目录：{out_dir}")
 
 

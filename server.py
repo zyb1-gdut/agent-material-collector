@@ -15,9 +15,10 @@ import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from agent_collector.adapters import ADAPTERS
+from agent_collector.export import find_output
 from agent_collector.models import TZ
 
 ROOT = Path(__file__).parent
@@ -96,6 +97,8 @@ def build_command(body: dict) -> tuple[list[str], str]:
     cmd += ["--top", "500"]
     if body.get("comments") is False:
         cmd.append("--no-comments")
+    if body.get("record") is False:
+        cmd.append("--no-record")
     return cmd, run_id
 
 
@@ -169,14 +172,15 @@ class Handler(BaseHTTPRequestHandler):
             })
         if u.path == "/api/runs":
             return self._send(200, list_runs())
-        m = re.match(r"^/download/(\d{8}_\d{6})/(result\.xlsx|result\.md)$", u.path)
+        m = re.match(r"^/download/(\d{8}_\d{6})/(xlsx|md)$", u.path)
         if m:
-            f = OUT / m.group(1) / m.group(2)
-            if not f.exists():
+            f = find_output(OUT / m.group(1), m.group(2))
+            if not f:
                 return self._send(404, {"error": "not found"})
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Disposition", f'attachment; filename="{m.group(1)}_{m.group(2)}"')
+            # 文件名含中文，用 RFC 5987 的 filename* 编码，浏览器才能正确显示
+            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(f.name)}")
             self.send_header("Content-Length", str(f.stat().st_size))
             self.end_headers()
             self.wfile.write(f.read_bytes())
