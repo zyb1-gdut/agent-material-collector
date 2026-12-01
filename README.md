@@ -79,6 +79,46 @@ LINUX DO 默认每次请求间隔 5 到 8 秒，三个板块在 3 天窗口里�
 
 CSDN 搜索接口对发布超过一天的文章只返回日期（00:00），摘要为空。入选之后会逐篇读文章页的 `meta description` 和 `datePublished` 补全（`enrich_max` 控制篇数）。文章页有 JavaScript 防护，可能返回 521：连续失败 2 次就停止，原因记入问题日志，这时摘要和精确时间会缺失。
 
+## 跨平台共振（第一档）
+
+同一个 GitHub 项目同时出现在多个平台，往往就是本期最值得写的选题。纯规则，不用 AI，只用两类**强信号**把帖子和仓库连起来，再用并查集成组：
+
+1. 主帖或摘要里的 `github.com/owner/repo` 链接（V2EX 从完整正文取，LINUX DO 在评论阶段从主帖 HTML 的链接取，不增加请求）
+2. 标题里连续 1 到 3 个词拼起来，归一化后等于某个仓库名（`T3 Code` 对上 `t3code`，`Magpie` 对上 `yetone/magpie`）
+
+**评论区里的链接绝不参与合并**：有人在评论里提一嘴竞品，不能让两个无关的帖子粘成一组。
+
+不同平台数不少于 2 才算共振，会打上 `跨N站共振` 标记。防误撞的规则：
+
+- 仓库名短于 5 个字符不做标题匹配；通用词（agent、skills、claudecode、codex 等）不匹配；名字能完全拆成通用词的也不匹配（`agent_skills`、`claude-desktop`）
+- 一篇帖子提到超过 3 个不同仓库，当作合集或周刊，不参与合并，原因记在 `extra.resonance_skip`
+- 两个作者有同名仓库，分不清是哪个，不连
+- 帖子已经明确链接到别的仓库，标题里的同名词不再连
+- GitHub 仓库自己 README 摘要里的链接不算
+
+共振在两处生效：Excel 多了「共振」列和「共振话题」页（一行一篇，按话题分组，写明依据），「全部」页按共振、飙升、新上榜、老面孔的顺序排；评论名额把共振的素材和新上榜、飙升同等优先；Markdown 开头有话题清单，网页有紫色徽标和「共振」标签页（共振的老面孔不会被“隐藏老面孔”藏掉）。`config.yaml` 的 `resonance` 可调。
+
+**能力边界**：论坛帖子的完整正文只有 V2EX 全量可取，LINUX DO 只有评论名额内的帖子能取到主帖链接，掘金和 CSDN 基本拿不到链接、只能靠标题匹配。没有仓库的产品（只在论坛里被讨论的闭源软件）这一档找不到，那是第二档（标题专有名词重合），目前没做。
+
+## 代理开关
+
+`config.yaml` 里每个来源各有一个 `use_proxy`，默认沿用 `.env` 里的 `PROXY_URL`。LINUX DO 的列表和评论都读它自己的开关。代理出口被 Cloudflare 盯上时，可以改成 `false`，或运行时临时加 `--direct linux_do`（逗号分隔可指定多个来源）。每次运行开头会打印各来源实际走代理还是直连。
+
+## LINUX DO 的 Cloudflare 浏览器兜底
+
+LINUX DO 偶尔对纯 HTTP 客户端返回 `403 cf-mitigated=challenge`。这是隐形 JS 质询，不是 IP 被封（你的 Chrome 能直接打开），curl_cffi 这类客户端过不去。
+
+做法（`config.yaml` 里 LINUX DO 的 `cf_browser_fallback`，默认开，网页和命令行都读它）：
+
+1. 平时照常走轻量 HTTP，只有检测到 `cf-mitigated` 质询才启动本机 Chrome
+2. 隔离：独立随机端口、全新的临时 `user_data_dir`、不读 DrissionPage 自带的配置，所以不会碰你正在用的 Chrome 窗口和登录态；走和 LINUX DO 一致的代理或直连设置；结束时关闭并删除临时目录
+3. 用浏览器**顶层导航直接打开被质询的 `.json` 地址**过盾（质询挂在 `.json` 接口上，打开首页不会触发，也拿不到 `cf_clearance`），页面内容解析成合法 JSON 才算通过。之后列表和评论优先在页面里用 `fetch` 取（带 Discourse 前端的请求头）；`fetch` 被拒就自动改用同一标签页导航读 JSON。保持原来的 5 到 8 秒请求间隔；列表和评论共用同一个浏览器，只过一次盾
+4. 默认直接弹可视窗口，最多等你手动点 120 秒；`cf_browser_headless: true` 时先无头 30 秒再弹窗口。中途凭证过期会自动重新过盾，这时只等 20 秒
+
+相关配置：`cf_browser_headless`（默认 false，直接弹可视 Chrome，实测约 2 秒过盾；true 则先无头）、`cf_browser_wait_sec`、`cf_browser_manual_wait_sec`（首次过盾等人工点击，默认 120 秒）、`cf_browser_recheck_wait_sec`（浏览器已启用后中途再遇质询的等待，默认 20 秒）、`cf_browser_chrome_path`（Chrome 装在非默认位置时填）。命令行加 `--no-cf-browser` 临时关闭。兜底是否启用、过盾花了多久、失败原因都会写进「问题日志」；过盾超时会写明“未通过”，并带上当时的页面标题、网址和有没有拿到 `cf_clearance` Cookie（只报有无，不打印值），耗时表里会标出有几次请求走了 Chrome。
+
+需要安装 DrissionPage：`pip install -r requirements.txt`。没装也能跑，只是兜底不可用，问题日志里会提示。浏览器兜底每次启动 Chrome 要几秒到几十秒，所以只在被质询时才用。
+
 ## 当前进度
 
 - 已完成：五个来源的列表采集、关键词筛选、热度指标、网页启动与浏览、Markdown 和 Excel 导出；GitHub、LINUX DO、V2EX、掘金四个来源的代表评论采集（含断点续跑）
@@ -177,6 +217,7 @@ python collect.py --days 3 --sources github,juejin
 | `--no-translate` | 不翻译 GitHub 的英文内容 |
 | `--resume 运行ID` | 接着某次采集继续抓评论，只重试未完成和失败的 |
 | `--no-proxy` | 忽略 `.env` 里的代理，排查网络时用 |
+| `--direct 来源` | 这次运行让指定来源直连、不走代理，如 `--direct linux_do` |
 | `--no-record` | 试运行：对比历史打标签，但不写入历史库 |
 | `--seed-history 目录...` | 用以前的输出给历史库打底，然后退出 |
 
@@ -218,6 +259,7 @@ agent_collector/
   adapters/           五个来源的列表适配器
   comments/           评论抓取、筛选与断点续跑
   history.py          历史库、动态标签、翻译缓存
+  resonance.py        跨平台共振
   issues.py           问题日志
   translate.py        免费谷歌翻译
   dedupe.py           同作者重复发帖去重

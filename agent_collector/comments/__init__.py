@@ -37,6 +37,8 @@ def apply_state(results: dict, state: dict):
             p.top_comments = s.get("comments", [])
             if s.get("summary"):
                 p.summary = s["summary"]
+            if s.get("gh_links"):
+                p.extra["gh_links"] = s["gh_links"]
 
 
 def run_comments(results: dict, cfg: dict, env: dict, window, out_dir, log, history=None, issues=None) -> dict:
@@ -79,10 +81,10 @@ def run_comments(results: dict, cfg: dict, env: dict, window, out_dir, log, hist
             elif p.dynamic == "old" and history and key not in state:
                 hit = history.get_cached_comments(p.platform, p.post_id)
                 if hit:
-                    comments, summary, at = hit
+                    comments, summary, at, links = hit
                     state[key] = {"at": datetime.now(TZ).isoformat(), "title": p.title, "status": "cached",
                                   "comments": comments, "cached_at": datetime.fromtimestamp(at, TZ).isoformat(),
-                                  **({"summary": summary} if summary else {})}
+                                  **({"summary": summary} if summary else {}), **({"gh_links": links} if links else {})}
                     cached.append(p)
         if cached:
             save_state(out_dir, state)
@@ -92,18 +94,20 @@ def run_comments(results: dict, cfg: dict, env: dict, window, out_dir, log, hist
         # 且老面孔要评论数达到门槛（GitHub 不限），不够就不硬凑；缓存复用的不占名额
         min_c = ccfg.get("old_fill_min_comments", 3)
         cached_keys = {id(p) for p in cached}
-        fresh_list = [p for p in pool if id(p) not in cached_keys and p.dynamic != "old"]
-        old_list = [p for p in pool if id(p) not in cached_keys and p.dynamic == "old"
+        # 跨平台共振的素材也算“值得优先看”，和新上榜、飙升同等对待
+        hot = lambda p: p.dynamic != "old" or bool(p.extra.get("resonance"))
+        fresh_list = [p for p in pool if id(p) not in cached_keys and hot(p)]
+        old_list = [p for p in pool if id(p) not in cached_keys and not hot(p)
                     and (name == "github" or p.comments_count >= min_c)]
         cands = (fresh_list + old_list)[:quota]
-        skipped_cold = sum(1 for p in pool if id(p) not in cached_keys and p.dynamic == "old"
+        skipped_cold = sum(1 for p in pool if id(p) not in cached_keys and not hot(p)
                            and name != "github" and p.comments_count < min_c)
         todo = [p for p in cands if state.get(f"{p.platform}:{p.post_id}", {}).get("status") not in DONE]
         rep = {"requests": 0, "notes": []}
         report[name] = rep
         considered[name] = cands + cached
-        fresh = sum(1 for p in cands if p.dynamic != "old")
-        log(f"\n[评论·{name}] 抓取候选 {len(cands)}/{quota} 条（新上榜/飙升 {fresh} 条，老面孔补位 {len(cands) - fresh} 条），"
+        fresh = sum(1 for p in cands if hot(p))
+        log(f"\n[评论·{name}] 抓取候选 {len(cands)}/{quota} 条（新上榜/飙升/共振 {fresh} 条，老面孔补位 {len(cands) - fresh} 条），"
             f"复用历史缓存 {len(cached)} 条，待处理 {len(todo)} 条")
         if skipped_cold:
             rep["notes"].append(f"{skipped_cold} 条老面孔评论数不足 {min_c}，未补位")
@@ -129,6 +133,8 @@ def run_comments(results: dict, cfg: dict, env: dict, window, out_dir, log, hist
                             entry.update(status="skipped", reason="没有符合条件的评论", comments=[])
                         if summary:
                             entry["summary"] = summary
+                        if p.extra.get("gh_links") and name == "linux_do":   # 主帖链接，供共振使用；复用缓存时也要带上
+                            entry["gh_links"] = p.extra["gh_links"]
                         fails = 0
                     except Exception as e:  # 单条失败不影响其它
                         kind = classify(e)
@@ -152,10 +158,14 @@ def run_comments(results: dict, cfg: dict, env: dict, window, out_dir, log, hist
                 apply_state({name: [p]}, state)
                 if history and entry["status"] in ("done", "skipped") and entry.get("kind") is None:
                     # 成功抓到、或抓到了但确认没有合格评论，都写进缓存；无权限/失败不缓存（下次值得重试）
-                    history.save_comments(p.platform, p.post_id, entry.get("comments", []), entry.get("summary"))
+                    history.save_comments(p.platform, p.post_id, entry.get("comments", []), entry.get("summary"),
+                                          links=entry.get("gh_links"))
                 log(f"  [{i}/{len(todo)}] {entry['status']:<7} {p.title[:36]}"
                     + (f"（{len(entry.get('comments', []))} 条评论）" if entry["status"] == "done" else ""))
         rep["timing"] = tk.as_dict()
+        for level, kind, detail in (fetcher.drain_events() if fetcher and hasattr(fetcher, "drain_events") else []):
+            issues.add(name, "Cloudflare 浏览器兜底", level, kind, detail=detail)
+            rep["notes"].append(f"{kind}：{detail}")
         if fetcher:
             rep["requests"] = fetcher.requests
             rep["notes"] += fetcher.notes

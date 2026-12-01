@@ -22,6 +22,7 @@ from agent_collector.history import DYNAMIC_LABEL, History
 from agent_collector.http import Track
 from agent_collector.issues import IssueLog, classify, status_of
 from agent_collector.keywords import KeywordMatcher
+from agent_collector import cfbrowser, resonance
 from agent_collector.models import TZ, Post, Window
 from agent_collector.translate import Translator
 
@@ -214,6 +215,10 @@ def main():
     ap.add_argument("--no-comments", action="store_true", help="只采集列表，不抓评论")
     ap.add_argument("--no-translate", action="store_true", help="不翻译 GitHub 的英文摘要和评论（也可在 config.yaml 的 translate.enabled 关掉）")
     ap.add_argument("--resume", metavar="RUN_ID", help="接着某次采集继续抓评论（只重试未完成和失败的）")
+    ap.add_argument("--direct", metavar="来源", help="这次运行让指定来源直连、不走代理（逗号分隔，如 linux_do 或 linux_do,github），"
+                    "相当于临时把它们的 use_proxy 设为 false；常用于代理出口 IP 被 Cloudflare 盯上时")
+    ap.add_argument("--no-cf-browser", action="store_true",
+                    help="这次运行关闭 LINUX DO 的 Cloudflare 浏览器兜底（相当于 cf_browser_fallback: false）")
     ap.add_argument("--no-proxy", action="store_true", help="忽略 .env 里的 PROXY_URL（排查网络时用）")
     ap.add_argument("--no-record", action="store_true",
                     help="试运行：仍会对比历史打标签，但不把这次的结果写进历史库（也不更新评论缓存）")
@@ -226,6 +231,17 @@ def main():
     env = load_env(root / ".env")
     if args.no_proxy:
         env.pop("PROXY_URL", None)
+    if args.no_cf_browser and "linux_do" in cfg["sources"]:
+        cfg["sources"]["linux_do"]["cf_browser_fallback"] = False
+    for name in [s.strip() for s in (args.direct or "").split(",") if s.strip()]:
+        if name not in cfg["sources"]:
+            sys.exit(f"--direct 里的来源 {name!r} 不存在，可选：{', '.join(cfg['sources'])}")
+        cfg["sources"][name]["use_proxy"] = False
+    if not args.seed_history:
+        picked = [s.strip() for s in args.sources.split(",") if s.strip()]
+        state = {n: ("走代理" if env.get("PROXY_URL") and cfg["sources"][n].get("use_proxy") else "直连") for n in picked}
+        log("网络：" + "，".join(f"{NAMES.get(n, n)} {v}" for n, v in state.items())
+            + ("" if env.get("PROXY_URL") else "（.env 里没有 PROXY_URL，全部直连）"))
 
     hcfg = cfg.get("history", {})
     hpath = root / hcfg.get("path", "history.db")
@@ -280,7 +296,10 @@ def main():
         elif n:
             log(f"已把 {n} 条素材的热度快照写入历史库")
 
+    res_cfg = cfg.get("resonance", {})
     try:
+        # 共振第一遍：只用列表阶段就有的强信号（V2EX 正文链接、各来源标题匹配仓库名），结果用来给评论名额排优先级
+        rs = resonance.annotate(results, res_cfg)
         if not args.no_comments:
             report = run_comments(results, cfg, env, window, out_dir, log, history, issues)
             for s in stats:
@@ -290,6 +309,15 @@ def main():
                     if tm:
                         phases[:] = [x for x in phases if x["name"] != f"{NAMES.get(s['source'], s['source'])}·抓取评论"]
                         phases.append({"name": f"{NAMES.get(s['source'], s['source'])}·抓取评论", **tm})
+        # 共振第二遍：评论阶段从 LINUX DO 主帖里取到了链接，补进去重新算（结果会覆盖第一遍）
+        rs = resonance.annotate(results, res_cfg)
+        meta["resonance"] = rs
+        if rs["groups"]:
+            log(f"\n[共振] 发现 {rs['groups']} 个跨平台话题，涉及 {rs['posts']} 条素材"
+                f"（链接连接 {rs['link_edges']}，标题匹配 {rs['title_edges']}，合集帖忽略 {rs['roundups']}，同名仓库歧义跳过 {rs['ambiguous']}）")
+        else:
+            log("\n[共振] 本次没有发现跨平台话题")
+        cfbrowser.close_all()   # LINUX DO 的列表和评论都做完了，关掉兜底用的 Chrome 并清理临时目录
         tcfg = cfg.get("translate", {})
         if tcfg.get("enabled") and not args.no_translate:
             posts = [p for src in tcfg.get("sources", ["github"]) for p in results.get(src, [])]
@@ -304,6 +332,7 @@ def main():
                     issues.add("github", "翻译", "失败", classify(e), detail=str(e))
                     log(f"  !! 翻译环节出错，保留原文：{e}")
     finally:
+        cfbrowser.close_all()   # 无论怎样都要关：中途出错、Ctrl+C 也不能留下临时 Chrome
         save_all(out_dir, run_id, window, results, stats, issues, meta)
         history.close()
 
@@ -315,6 +344,7 @@ def main():
         if ph.get("net"): extra.append(f"网络 {_fmt(ph['net'])}")
         if ph.get("retries"): extra.append(f"重试 {ph['retries']} 次")
         if ph.get("errors"): extra.append(f"请求异常 {ph['errors']} 次")
+        if ph.get("browser"): extra.append(f"其中 {ph['browser']} 次走 Chrome 兜底")
         log(f"  {ph['name']:<14} {_fmt(ph['sec']):>8}  请求 {ph['requests']:<3} " + "，".join(extra))
     log("\n===== 汇总 =====")
     for s in stats:

@@ -47,6 +47,13 @@ history:                       # 历史库：给素材打 🆕 新上榜 / 📈 
     juejin: {likes_collects: 15, replies: 5}   # 点赞+收藏 +15 或 评论 +5
     csdn: {likes_collects: 15, replies: 5}
 
+resonance:                     # 跨平台共振（第一档，纯规则）：同一个 GitHub 项目同时出现在多个平台
+  enabled: true
+  title_match_min_len: 5       # 仓库名归一化后至少这么长，才允许用标题匹配（太短的名字容易误撞）
+  max_links_per_post: 3        # 一篇帖子提到的仓库超过这个数，当作合集/周刊，不参与合并
+  # stop_names: [...]          # 通用词停用名单，内置了 agent、skills、claudecode、codex 等；需要时在这里覆盖
+  # 只用强信号合并：主帖/摘要里的 GitHub 链接 + 标题匹配仓库名。评论区里的链接绝不参与合并。
+
 translate:                     # GitHub 英文摘要和代表评论的免费谷歌翻译（不消耗 Token）
   enabled: true                # 总开关；也可以命令行加 --no-translate 临时关掉
   sources: [github]
@@ -88,7 +95,15 @@ sources:
     ghost_min_stars: 100           # star 达到此值但 0 fork 且 0 issue 的仓库视为刷星
 
   linux_do:
-    use_proxy: true
+    use_proxy: false           # 默认直连（实测走代理会在十几次请求后撞频率墙）；想走 .env 里的 PROXY_URL 就改成 true（列表和评论都生效）。命令行 --direct linux_do 可临时直连
+    # Cloudflare 5 秒盾兜底：平时仍走轻量 HTTP，只有检测到 403 cf-mitigated=challenge 才启动本机 Chrome（独立临时目录，
+    # 不影响你正在开的 Chrome），在浏览器页面里发 fetch 拿 JSON，用完自动关闭。网页端和命令行都读这个开关；命令行可加 --no-cf-browser 临时关掉
+    cf_browser_fallback: true
+    cf_browser_headless: false         # false=直接弹可视 Chrome（实测 2 秒过盾，跳过无头那 30 秒）；true=先无头，过不了再弹窗口
+    cf_browser_wait_sec: 30            # 仅 headless: true 时：无头模式等待过盾的秒数
+    cf_browser_manual_wait_sec: 120    # 首次启动过盾时，可视窗口里等你手动点一下的秒数
+    cf_browser_recheck_wait_sec: 20    # 浏览器已经用上之后，中途再遇到质询/读取失败时的等待秒数（单条失败最多拖这么久）
+    cf_browser_chrome_path: ""         # 留空自动查找 Chrome；装在非默认位置才需要填可执行文件路径
     categories: ["develop/4", "news/34", "resource/14"]   # 留空则扫全站 /latest
     max_pages: 30
     delay: [5, 8]             # Cloudflare 对 linux.do 限流很严，间隔不要调小

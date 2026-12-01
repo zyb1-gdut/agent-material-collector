@@ -75,6 +75,8 @@ class History:
         self.conn = sqlite3.connect(str(path))
         self.conn.executescript(SCHEMA)
         cols = [r[1] for r in self.conn.execute("PRAGMA table_info(snapshots)")]
+        if "links" not in [r[1] for r in self.conn.execute("PRAGMA table_info(comments_cache)")]:
+            self.conn.execute("ALTER TABLE comments_cache ADD COLUMN links TEXT")   # 主帖里的 GitHub 链接（共振的强信号）
         if "exact" not in cols:
             # 迁移：早期 V2EX 的回复数来自 sov2ex 的索引快照（常常偏低甚至为 0），不能当对比基线，统一标成不精确
             self.conn.execute("ALTER TABLE snapshots ADD COLUMN exact INTEGER NOT NULL DEFAULT 1")
@@ -197,23 +199,25 @@ class History:
         return 1
 
     # ---------- 评论缓存 ----------
-    def save_comments(self, platform: str, post_id: str, comments: list, summary: str | None, at_ts: int | None = None):
+    def save_comments(self, platform: str, post_id: str, comments: list, summary: str | None, at_ts: int | None = None,
+                      links: list | None = None):
         """comments 为空列表也要存：表示“已经抓过，确认没有符合条件的评论”，下次老面孔不再重复请求。"""
         if not self.record_enabled:
             return
         with self.conn:
-            self.conn.execute("INSERT OR REPLACE INTO comments_cache VALUES (?,?,?,?,?)",
+            self.conn.execute("INSERT OR REPLACE INTO comments_cache (platform, post_id, at, comments, summary, links) VALUES (?,?,?,?,?,?)",
                               (platform, key_id(platform, post_id), at_ts or int(time.time()),
-                               json.dumps(comments or [], ensure_ascii=False), summary))
+                               json.dumps(comments or [], ensure_ascii=False), summary,
+                               json.dumps(links or [], ensure_ascii=False)))
 
     def get_cached_comments(self, platform: str, post_id: str, now_ts: int | None = None):
-        """返回 (评论列表, 摘要, 缓存时间戳)；没有或已过期返回 None。"""
+        """返回 (评论列表, 摘要, 缓存时间戳, 主帖 GitHub 链接列表)；没有或已过期返回 None。"""
         now_ts = now_ts or int(time.time())
-        row = self.conn.execute("SELECT at, comments, summary FROM comments_cache WHERE platform=? AND post_id=?",
+        row = self.conn.execute("SELECT at, comments, summary, links FROM comments_cache WHERE platform=? AND post_id=?",
                                 (platform, key_id(platform, post_id))).fetchone()
         if not row or now_ts - row[0] > self.cfg["comments_cache_days"] * 86400:
             return None
-        return json.loads(row[1]), row[2], row[0]
+        return json.loads(row[1]), row[2], row[0], json.loads(row[3] or "[]")
 
     # ---------- 翻译缓存（内容寻址，和历史对比无关，所以试运行也会写，避免重复请求） ----------
     @staticmethod
@@ -254,7 +258,7 @@ class History:
                     if x.get("top_comments"):
                         # 只在比现有缓存更新时才覆盖，避免旧运行把新缓存冲掉
                         self.conn.execute(
-                            "INSERT INTO comments_cache VALUES (?,?,?,?,NULL) ON CONFLICT(platform, post_id) "
+                            "INSERT INTO comments_cache (platform, post_id, at, comments, summary) VALUES (?,?,?,?,NULL) ON CONFLICT(platform, post_id) "
                             "DO UPDATE SET at=excluded.at, comments=excluded.comments, summary=NULL "
                             "WHERE excluded.at > comments_cache.at",
                             (x["platform"], key_id(x["platform"], x["post_id"]), at,

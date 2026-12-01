@@ -9,6 +9,7 @@ from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+from . import resonance
 from .history import DYNAMIC_LABEL, dynamic_label
 from .issues import IssueLog
 from .models import TZ
@@ -17,6 +18,7 @@ NAMES = {"github": "GitHub", "linux_do": "LINUX DO", "v2ex": "V2EX", "juejin": "
 COLS = [  # 表头, 取值函数, 列宽
     ("来源", lambda p: NAMES.get(p.platform, p.platform), 10),
     ("动态", lambda p: dynamic_label(p), 22),
+    ("共振", lambda p: resonance.label(p), 11),
     ("标题", lambda p: p.title, 52),
     ("备注", lambda p: note(p), 18),
     ("链接", lambda p: p.url, 14),
@@ -120,7 +122,17 @@ def write_markdown(path: Path, window, results: dict, stats: list):
     for s in stats:
         for n in s["notes"] + (s.get("comments") or {}).get("notes", []):
             L.append(f"\n> {NAMES.get(s['source'])}：{n}")
-    head = ["动态", "标题", "发布时间", "浏览", "点赞", "评论/回复", "收藏/Star", "命中关键词", "摘要"]
+    tps = resonance.topics(results)
+    if tps:
+        L += ["", "## 跨平台共振话题", "",
+              "同一个 GitHub 项目同时出现在多个平台。只用强信号判断：主帖或摘要里的 GitHub 链接、标题里的项目名；评论区的链接不参与。", ""]
+        for g in tps:
+            L += [f"### {g['topic']}（跨{g['n']}站共振：{'、'.join(NAMES.get(x, x) for x in g['platforms'])}）", ""]
+            for p in sorted(g["posts"], key=lambda p: ORDER.index(p.platform) if p.platform in ORDER else 99):
+                ev = "；".join(p.extra["resonance"]["evidence"]) or "仓库本身"
+                L.append(f"- **{NAMES.get(p.platform, p.platform)}** [{_cell(p.title)}]({p.url})，评论 {p.comments_count}，依据：{_cell(ev)}")
+            L.append("")
+    head = ["动态", "共振", "标题", "发布时间", "浏览", "点赞", "评论/回复", "收藏/Star", "命中关键词", "摘要"]
     for name, posts in results.items():
         L += ["", f"## {NAMES.get(name, name)}（{len(posts)} 条）", ""]
         if not posts:
@@ -130,7 +142,7 @@ def write_markdown(path: Path, window, results: dict, stats: list):
         for p in posts:
             title = f"[{_cell(p.title)}]({p.url})" + (f"（{note(p)}）" if note(p) else "")
             L.append("| " + " | ".join([
-                _cell(dynamic_text(p)), title, f"{p.published_at.astimezone(TZ):%m-%d %H:%M}",
+                _cell(dynamic_text(p)), resonance.label(p) or "-", title, f"{p.published_at.astimezone(TZ):%m-%d %H:%M}",
                 str(p.views), str(p.likes), str(p.comments_count), str(p.stars_or_collects),
                 _cell(", ".join(p.matched_keywords)), _cell(p.summary[:150])]) + " |")
         for p in posts:
@@ -249,6 +261,8 @@ def _summary_sheet(ws, window, results, stats, issues, meta):
         ("翻译", (f"新翻译 {tr['translated']}，缓存 {tr['cached']}，无需翻译 {tr['skipped']}，失败 {tr['failed']}"
                   + (f"，因连续失败未尝试 {tr['not_tried']}" if tr.get("not_tried") else "")
                   if tr else "未启用或未执行")),
+        ("跨平台共振", (f"{(meta.get('resonance') or {}).get('groups', 0)} 个话题、{(meta.get('resonance') or {}).get('posts', 0)} 条素材，明细见「共振话题」页"
+                        if (meta.get("resonance") or {}).get("groups") else "没有发现（只用强信号：主帖 GitHub 链接 + 标题匹配仓库名）")),
         ("问题日志", f"失败 {by['失败']}、跳过 {by['跳过']}、警告 {by['警告']}，明细见最后一页" if issues else "没有失败或警告"),
     ]
     for k, v in info:
@@ -347,8 +361,44 @@ def _summary_sheet(ws, window, results, stats, issues, meta):
                 elif ph.get("wait", 0) / ph["sec"] >= 0.6:
                     hint += "；主要是请求之间的礼貌间隔（为防封控），不是网络慢"
                 put(row, 11, hint, wrap=True)
+            if ph.get("browser"):
+                put(row, 11, f"{ph['browser']} 次请求走了 Chrome 兜底（遇到 Cloudflare 质询）" + (f"；{hint}" if slow else ""), wrap=True)
             row += 1
     ws.sheet_view.showGridLines = False
+
+
+def _resonance_sheet(ws, results: dict):
+    cols = [("话题（项目）", 30), ("共振", 11), ("涉及平台", 26), ("来源", 10), ("标题", 54), ("链接", 8),
+            ("发布时间", 17), ("评论/回复", 10), ("收藏/Star", 10), ("动态", 20), ("依据（强信号）", 46)]
+    hfill = PatternFill("solid", fgColor=GREEN)
+    ws.append([c[0] for c in cols])
+    for i, (_, w) in enumerate(cols, 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+        ws.cell(1, i).font, ws.cell(1, i).fill = _f(bold=True, color="FFFFFF"), hfill
+    tps = resonance.topics(results)
+    if not tps:
+        ws.append(["本次没有发现跨平台共振的话题。只用强信号判断：主帖或摘要里的 GitHub 链接、标题里的项目名；评论区的链接不参与。"])
+        ws.cell(2, 1).font = _f()
+        return
+    shade = [PatternFill("solid", fgColor="F1F6F4"), PatternFill(fill_type=None)]
+    for gi, g in enumerate(tps):
+        plats = "、".join(NAMES.get(x, x) for x in g["platforms"])
+        for p in sorted(g["posts"], key=lambda p: ORDER.index(p.platform) if p.platform in ORDER else 99):
+            ws.append([g["topic"], f"跨{g['n']}站共振", plats, NAMES.get(p.platform, p.platform), p.title, "打开",
+                       p.published_at.astimezone(TZ).replace(tzinfo=None), p.comments_count, p.stars_or_collects,
+                       dynamic_label(p), "；".join(p.extra["resonance"]["evidence"]) or "仓库本身"])
+            r = ws.max_row
+            for c in range(1, len(cols) + 1):
+                cell = ws.cell(r, c)
+                cell.font = _f()
+                cell.fill = shade[gi % 2]
+                cell.alignment = Alignment(vertical="top", wrap_text=c in (1, 3, 5, 10, 11))
+            ws.cell(r, 1).font = _f(bold=True)
+            ws.cell(r, 7).number_format = "yyyy-mm-dd hh:mm"
+            ws.cell(r, 6).hyperlink = p.url
+            ws.cell(r, 6).font = _f(color="0563C1", underline="single")
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
 
 
 def _issues_sheet(ws, issues: list):
@@ -413,7 +463,12 @@ def write_xlsx(path: Path, window, results: dict, stats: list | None = None, iss
                     cell.font = Font(name="Arial", size=10, color="0563C1", underline="single")
                 if cols[cell.column - 1][0] == "动态" and p.dynamic_detail and p.dynamic != "new":
                     cell.comment = Comment(f"较上次：{p.dynamic_detail}", "采集器")
-                if old:  # 老面孔整行灰字，一眼就能跳过；仍保留在表里，可按「动态」列筛选
+                if cols[cell.column - 1][0] == "共振" and p.extra.get("resonance"):
+                    rz = p.extra["resonance"]
+                    cell.comment = Comment(f"话题：{rz['topic']}\n涉及：{'、'.join(NAMES.get(x, x) for x in rz['platforms'])}\n依据：" + ("；".join(rz["evidence"]) or "仓库本身"), "采集器")
+                    cell.font = Font(name="Arial", size=10, bold=True, color="7C3AED")
+                if old and not (cols[cell.column - 1][0] == "共振" and p.extra.get("resonance")):
+                    # 老面孔整行灰字，一眼就能跳过；仍保留在表里，可按「动态」列筛选。共振标记例外，保持醒目
                     cell.font = Font(name="Arial", size=10, color="9AA0A6", underline=cell.font.underline)
                 elif p.dynamic in ("new", "surge") and cols[cell.column - 1][0] == "动态":
                     cell.font = Font(name="Arial", size=10, bold=True, color=GREEN if p.dynamic == "new" else "B45309")
@@ -426,13 +481,20 @@ def write_xlsx(path: Path, window, results: dict, stats: list | None = None, iss
         ws = wb.active
         ws.title = "汇总"
         _summary_sheet(ws, window, results, stats, issues or [], meta or {})
+        _resonance_sheet(wb.create_sheet("共振话题"), results)
         ws = wb.create_sheet("全部")
     else:
         ws = wb.active
         ws.title = "全部"
-    sheet(ws, [p for ps in results.values() for p in ps], True)
+    # 排序：共振 > 飙升 > 新上榜/无对比 > 老面孔；同档保持原来的来源顺序和站内热度顺序
+    res_n = lambda p: (p.extra.get("resonance") or {}).get("n", 0)
+    dyn_rank = {"surge": 0, "new": 1, "": 1, "old": 2}
+    flat = [(si, i, p) for si, ps in enumerate(results.values()) for i, p in enumerate(ps)]
+    flat.sort(key=lambda t: (-res_n(t[2]), dyn_rank.get(t[2].dynamic, 1), t[0], t[1]))
+    sheet(ws, [t[2] for t in flat], True)
     for name, posts in results.items():
-        sheet(wb.create_sheet(NAMES.get(name, name)), posts, False)
+        # 各来源自己的页：共振的排在前面，其余保持站内热度顺序
+        sheet(wb.create_sheet(NAMES.get(name, name)), sorted(posts, key=lambda p: -res_n(p)), False)
     if with_report:
         _issues_sheet(wb.create_sheet("问题日志"), issues or [])
     wb.save(path)

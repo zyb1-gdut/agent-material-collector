@@ -116,6 +116,7 @@
   .badge { display: inline-block; font: 600 12px/1 var(--sans); padding: 3px 6px; border-radius: 3px; margin-right: 8px; vertical-align: 2px; letter-spacing: 0; }
   .badge.new { background: var(--go); color: var(--go-ink); }
   .badge.surge { background: #fde7b0; color: #6b3f00; }
+  .badge.res { background: #ede4fb; color: #4c1d95; }
   .badge.old { border: 1px solid var(--rule); color: var(--ink-3); font-weight: 400; }
   .post.old { opacity: .62; }
   .post.old:hover { opacity: 1; }
@@ -208,7 +209,7 @@
         <input type="search" id="q" placeholder="在结果里搜索" aria-label="在结果里搜索">
         <select id="sort" aria-label="排序方式">
           <option value="heat">按站内热度</option>
-          <option value="dyn">新上榜和飙升优先</option>
+          <option value="dyn">共振、新上榜和飙升优先</option>
           <option value="new">按发布时间</option>
           <option value="comments">按评论数</option>
         </select>
@@ -392,17 +393,19 @@ function renderTabs() {
     b.onclick = () => { state.tab = key; renderTabs(); renderPosts(); }; tabs.append(b);
   };
   mk("all", "全部", total);
+  const nRes = visible(true).filter(p => p.extra?.resonance).length;
+  if (nRes) mk("res", "共振", nRes);
   for (const k of Object.keys(PLATFORMS)) if (counts[k]) mk(k, PLATFORMS[k].name, counts[k]);
   $("toolbar").hidden = false;
 }
 function filtered(ignoreTab) {  // 来源标签 + 搜索词
   const q = $("q").value.trim().toLowerCase();
-  return state.posts.filter(p => (ignoreTab || state.tab === "all" || p.platform === state.tab) &&
+  return state.posts.filter(p => (ignoreTab || state.tab === "all" || (state.tab === "res" ? !!p.extra?.resonance : p.platform === state.tab)) &&
     (!q || (p.title + " " + p.summary).toLowerCase().includes(q)));
 }
 function visible(ignoreTab) {  // 再按“隐藏老面孔”过滤
   const hide = $("hideOld").checked && !$("hideOld").disabled;
-  return filtered(ignoreTab).filter(p => !(hide && p.dynamic === "old"));
+  return filtered(ignoreTab).filter(p => !(hide && p.dynamic === "old" && !p.extra?.resonance));
 }
 
 /* 在标题里划重点：只用 DOM 节点，不拼 HTML */
@@ -450,9 +453,10 @@ function renderPosts() {
   for (const p of state.posts) maxHeat[p.platform] = Math.max(maxHeat[p.platform] || 1, PLATFORMS[p.platform].heat(p.metrics, p));
   const score = p => PLATFORMS[p.platform].heat(p.metrics, p) / maxHeat[p.platform];
   const rank = p => (p.dynamic === "old" ? 1 : 0);
+  const resN = p => (p.extra?.resonance?.n || 0);
   const sorters = {
     heat: (a, b) => score(b) - score(a),
-    dyn: (a, b) => rank(a) - rank(b) || score(b) - score(a),
+    dyn: (a, b) => resN(b) - resN(a) || rank(a) - rank(b) || score(b) - score(a),
     new: (a, b) => new Date(b.published_at) - new Date(a.published_at),
     comments: (a, b) => b.metrics.comments_count - a.metrics.comments_count,
   };
@@ -485,6 +489,12 @@ function renderPosts() {
         + (p.dynamic === "surge" && p.dynamic_short ? ` (${p.dynamic_short})` : "");
       if (p.dynamic_detail) bd.title = p.dynamic_detail;
       h.append(bd);
+    }
+    if (x.resonance) {
+      const rb = document.createElement("span"); rb.className = "badge res";
+      rb.textContent = `跨${x.resonance.n}站共振`;
+      rb.title = `话题：${x.resonance.topic}\n涉及：${x.resonance.platforms.map(k => PLATFORMS[k]?.name || k).join("、")}\n依据：${(x.resonance.evidence || []).join("；") || "仓库本身"}`;
+      h.append(rb);
     }
     highlight(a, p.title, p.matched_keywords); h.append(a); body.append(h);
     if (p.summary) { const s = document.createElement("p"); s.className = "sum"; s.textContent = p.summary; body.append(s); }

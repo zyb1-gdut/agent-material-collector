@@ -7,7 +7,9 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
+from .. import cfbrowser
 from ..http import Fetcher, clean_text, parse_iso, strip_linuxdo_promo
+from ..resonance import extract_repos
 from . import filters as F
 
 
@@ -82,8 +84,12 @@ class LinuxDoComments(CommentFetcher):
             headers["Cookie"] = self.env["LINUXDO_COOKIE"]
             if self.env.get("LINUXDO_UA"):
                 headers["User-Agent"] = self.env["LINUXDO_UA"]
+        self.cf = cfbrowser.from_source_cfg(self.src_cfg, self.proxy, self.log)
         self.f = Fetcher(proxy=self.proxy, headers=headers, impersonate=True, delay=tuple(self.src_cfg["delay"]),
-                         retry_statuses=(429, 500, 502, 503, 504), backoff=60, retries=1)
+                         retry_statuses=(429, 500, 502, 503, 504), backoff=60, retries=1, fallback=self.cf)
+
+    def drain_events(self):
+        return self.cf.drain() if self.cf else []
 
     def fetch(self, post):
         # 回复不超过 20 楼：普通接口一次就能拿全；更大的帖子用 summary 精选热门回复。每帖只发 1 次请求。
@@ -97,6 +103,8 @@ class LinuxDoComments(CommentFetcher):
                 # 主帖正文就在这次响应里，顺手取前 300 字做摘要，不增加请求
                 cooked = re.sub(r'<div class="meta">.*?</div>', "", p["cooked"], flags=re.S)  # 图片灯箱的文件名/尺寸
                 body = F.shorten(strip_linuxdo_promo(F.html_to_text(cooked)), 300) or None  # 先剥推广声明模板再截断
+                # 共振的强信号：主帖里的 GitHub 链接。只取主帖，评论区的链接是弱信号，不参与（resonance 模块也不读评论）
+                post.extra["gh_links"] = extract_repos(" ".join(re.findall(r'href="([^"]+)"', p["cooked"])) + " " + F.html_to_text(cooked))
                 continue
             if p.get("post_type", 1) != 1 or p.get("hidden"):
                 continue

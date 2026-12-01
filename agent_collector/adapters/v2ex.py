@@ -5,6 +5,7 @@ from datetime import timezone
 
 from ..http import Fetcher, from_ts, parse_iso, strip_html
 from ..issues import classify, status_of
+from ..resonance import extract_repos
 from ..models import Post
 from .base import Adapter
 
@@ -153,7 +154,8 @@ class V2EX(Adapter):
                         comments_count=s.get("replies", 0),
                         summary=text[:300],
                         matched_keywords=self.matcher.match(s["title"], text),
-                        extra={"node": node, "author": s.get("member"), "via": "sov2ex"},
+                        extra={"node": node, "author": s.get("member"), "via": "sov2ex",
+                               "gh_links": extract_repos(s.get("content") or "")},  # 主帖完整正文里的 GitHub 链接
                     ))
                 self.log(f"  v2ex/sov2ex [{kw}] p{page + 1}: {len(hits)} 条")
                 if len(hits) < size:
@@ -177,7 +179,8 @@ class V2EX(Adapter):
             summary=text[:300],
             matched_keywords=kws,
             extra={"node": node, "author": (t.get("member") or {}).get("username"), "via": "node",
-                   "replies_exact": True},  # 官方节点接口的回复数是实时的
+                   "replies_exact": True,   # 官方节点接口的回复数是实时的
+                   "gh_links": extract_repos((t.get("content") or "") + "\n" + (t.get("content_rendered") or ""))},
         )
 
     def _nodes_v1(self, f: Fetcher, c: dict):
