@@ -39,6 +39,8 @@ def classify(e: Exception) -> str:
     code = status_of(msg)
     if code:
         return f"HTTP {code}"
+    if "No module named" in msg:
+        return "缺少依赖"
     if "请求失败" in msg or "timed out" in msg.lower() or "timeout" in msg.lower() or "Connect" in msg:
         return "网络/超时"
     return "其它异常"

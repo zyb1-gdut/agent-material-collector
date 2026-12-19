@@ -91,11 +91,13 @@ def xlsx_comments(p, n: int = 3, width: int = 120) -> str:
     return "\n".join(rows)
 
 
-def output_stem(window) -> str:
-    """输出文件名（不含扩展名）：采集时间范围 + 「技术素材采集」，如 11-27~11-30 技术素材采集；起止同一天只写一个日期。"""
+def output_stem(window, label: str = "") -> str:
+    """输出文件名（不含扩展名）：采集时间范围 + 主题 + 「技术素材采集」，如 11-27~11-30 技术素材采集；
+    起止同一天只写一个日期；非默认主题会带上主题名，如 11-27~11-30 SEO Agent 技术素材采集。"""
     a, b = window.start.astimezone(TZ), window.end.astimezone(TZ)
     span = f"{a:%m-%d}" if a.date() == b.date() else f"{a:%m-%d}~{b:%m-%d}"
-    return f"{span} 技术素材采集"
+    safe_label = label.translate(str.maketrans({"/": "-", "\\": "-", ":": "-", "*": "-", "?": "-", '"': "-", "<": "-", ">": "-", "|": "-"})).strip()
+    return f"{span} {safe_label + ' ' if safe_label else ''}技术素材采集"
 
 
 def find_output(out_dir: Path, ext: str) -> Path | None:
@@ -281,7 +283,7 @@ def _summary_sheet(ws, window, results, stats, issues, meta):
         flt = s.get("filters") or {}
         vals = [NAMES.get(s["source"], s["source"]), s["kept"],
                 d["new"] if has_base else "-", d["surge"] if has_base else "-", d["old"] if has_base else "-",
-                sum(v for k, v in flt.items() if k != "按热度截断" and k != "窗口/关键词/标题过滤"),
+                sum(v for k, v in flt.items() if k not in ("按热度截断", "窗口/关键词/标题过滤", "窗口外")),
                 c.get("done", 0) if c else "-", c.get("cached", 0) if c else "-",
                 c.get("skipped", 0) if c else "-", c.get("failed", 0) if c else "-",
                 "；".join(f"{k} {v}" for k, v in flt.items()) or ("没有过滤" if s["status"] == "ok" else s["status"])]

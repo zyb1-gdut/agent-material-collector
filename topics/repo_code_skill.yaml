@@ -1,0 +1,149 @@
+title: 仓库改代码 Skill 评测
+description: 聚焦会读取仓库、定位问题、修改代码、补测试、审查差异和提交修复的编程 Agent Skill 与其评测素材
+default_days: 30
+default_sources: [github, linux_do, v2ex, juejin, csdn]
+
+keywords:
+  - 仓库改代码
+  - 仓库级编程
+  - repository coding
+  - repository agent
+  - coding agent skill
+  - code editing skill
+  - code modification skill
+  - bug fix skill
+  - fix issue skill
+  - issue fix agent
+  - repository debugging
+  - repo debugging
+  - code repair
+  - automated bug fixing
+  - automated code repair
+  - refactor skill
+  - refactoring skill
+  - code review skill
+  - pull request review skill
+  - PR review skill
+  - test generation skill
+  - test skill
+  - fix tests skill
+  - implementation skill
+  - 修改实现
+  - 修复 Bug
+  - 定位问题
+  - 重构代码
+  - 补充测试
+  - 自动修复测试
+  - 提交差异审查
+  - 读取仓库上下文
+  - 多文件修改
+  - multi-file edit
+  - repo context
+  - repository context
+  - SWE-bench
+  - coding benchmark
+  - coding agent benchmark
+  - skill evaluation
+  - skill benchmark
+  - agent evaluation
+  - Agent Skills
+  - SKILL.md
+  - Claude Code
+  - Codex CLI
+  - GitHub Copilot
+  - Cursor
+
+keyword_regex:
+  - label: 仓库级修复与实现
+    pattern: '(?i)(仓库|repo(sitory)?|代码库|代码仓库)[^\n]{0,45}(改代码|修复|重构|实现|补测试|定位问题|提交 PR)|(改代码|修复|重构|实现|补测试|定位问题|提交 PR)[^\n]{0,45}(仓库|repo(sitory)?|代码库|代码仓库)'
+  - label: 编程 Skill 与 Issue 修复
+    pattern: '(?i)(Skill|SKILL\.md|Agent)[^\n]{0,45}(bug fix|修复|重构|code review|多文件|issue|测试)|(bug fix|修复|重构|code review|多文件|issue|测试)[^\n]{0,45}(Skill|SKILL\.md|Agent)'
+  - label: 编程评测与基准
+    pattern: '(?i)(测评|评测|benchmark|eval|效果对比)[^\n]{0,45}(coding agent|仓库改代码|仓库级|bug fix|SWE-bench|Skill)|(coding agent|仓库改代码|仓库级|bug fix|SWE-bench|Skill)[^\n]{0,45}(测评|评测|benchmark|eval|效果对比)'
+
+exclude_title:
+  - 招聘
+  - 内推
+  - 培训班
+  - 训练营
+  - 卖课
+  - 副业变现
+  - 月入过万
+  - 破解补丁
+  - 代充
+  - 拼车
+  - 搞钱
+
+exclude_title_regex:
+  - '(?i)(招聘|内推).{0,12}(程序员|开发|Agent|编码)'
+  - '(?i)(零基础|0基础).{0,12}(月入|副业|变现)'
+  - '(?i)(破解|盗版).{0,8}(IDE|Copilot|Cursor|Claude)'
+
+exclude_text_regex:
+  - '(?i)(培训班|训练营|代充|拼车).{0,12}(优惠|报名|进群)'
+  - '(?i)(月入|副业变现).{0,12}(代码培训|编程课)'
+
+sources:
+  github:
+    new_min_stars: 10
+    big_min_stars: 100
+    max_keep: 50
+    queries:
+      - coding agent skill
+      - repository coding agent
+      - issue fixing agent
+      - automated bug fixing
+      - code repair agent
+      - refactor skill
+      - code review skill
+      - pull request review skill
+      - test generation skill
+      - coding agent benchmark
+      - SWE-bench agent
+      - SWE-bench skill
+      - SKILL.md code editing
+      - SKILL.md code review
+      - Claude Code repository
+      - Codex repository editing
+      - multi-file coding agent
+
+  linux_do:
+    max_pages: 12
+
+  v2ex:
+    search_queries:
+      - 仓库改代码 Skill
+      - 编程 Skill 修复 Bug
+      - AI 多文件修改
+      - Claude Code 仓库实战
+      - Codex 修复仓库测试
+      - 编程 Agent 重构代码
+      - code review Skill
+      - SWE-bench
+      - Skill 测评
+      - 编程 Agent 对比
+    search_pages: 2
+
+  juejin:
+    queries:
+      - 仓库级 AI 编程修复 Bug 实战
+      - Claude Code Skill 修改多文件补测试
+      - Codex 仓库定位问题重构代码
+      - Coding Agent 代码审查 PR 实战
+      - SWE-bench 编程 Agent 测评
+      - 开源编程 Skill 评测对比
+      - SKILL.md 自动修复测试
+    query_pages: 3
+    tags: [Agent, AI编程, Claude, 代码评审]
+    max_pages: 4
+
+  csdn:
+    queries:
+      - 仓库级 AI 编程修复 Bug 实战
+      - Claude Code Skill 修改多文件补测试
+      - Codex 仓库定位问题重构代码
+      - Coding Agent 代码审查 PR 实战
+      - SWE-bench 编程 Agent 测评
+      - 开源编程 Skill 评测对比
+      - SKILL.md 自动修复测试
+    max_pages: 3

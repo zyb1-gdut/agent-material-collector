@@ -1,0 +1,172 @@
+title: 个人 AI 助理与新手防翻车
+description: 个人 AI 助理、长期记忆、权限与安全防护、多 Agent 取舍及本地模型体验
+default_days: 30
+default_sources: [github, linux_do, v2ex, juejin, csdn]
+
+keywords:
+  - 个人 AI 助理
+  - Personal AI assistant
+  - personal agent
+  - Personal AI
+  - AI 助手
+  - AI 管家
+  - AI 长期记忆
+  - AI agent memory
+  - long-term memory agent
+  - 长期记忆
+  - Agent 权限
+  - agent guardrails
+  - 权限边界
+  - 人工审批
+  - human-in-the-loop
+  - AI 误删文件
+  - 防删库
+  - 敏感文件保护
+  - 防止 Agent 读取 .env
+  - credential protection
+  - secret leakage prevention
+  - Agent 沙箱
+  - sandbox agent
+  - prompt injection defense
+  - 提示词注入防护
+  - Agent 死循环
+  - agent infinite loop
+  - AI 失忆
+  - context rot
+  - 上下文退化
+  - 上下文压缩
+  - 多 Agent 翻车
+  - multi-agent pitfalls
+  - single agent vs multi-agent
+  - 单 Agent 多 Agent
+  - Agent 踩坑
+  - 本地部署大模型
+  - local LLM worth it
+  - Ollama
+  - Ollama local model
+  - llama.cpp
+  - LM Studio
+  - MLX
+  - GGUF
+  - Q4
+  - Q8
+  - 显存内存要求
+  - 本地开源模型实测
+  - AI 提效路线
+  - Personal Agent
+  - Hook 拦截
+  - Subagent
+  - Swarm
+  - OpenClaw
+  - Hermes
+  - AI 助理长期记忆搭建
+  - Agent 权限人工审批
+  - Agent 防误删
+  - Agent 失忆恢复
+  - 本地模型成本对比
+
+keyword_regex:
+  - label: Agent 安全防呆
+    pattern: '(?i)(Agent|AI 助理|personal agent)[^\n]{0,40}(权限|审批|误删|防泄密|sandbox|guardrails|死循环)|(权限|审批|误删|防泄密|sandbox|guardrails|死循环)[^\n]{0,40}(Agent|AI 助理|personal agent)'
+  - label: Agent 记忆与上下文恢复
+    pattern: '(?i)(Agent|AI 助理|personal agent)[^\n]{0,40}(记忆|失忆|memory|context rot|上下文压缩|恢复)|(记忆|失忆|memory|context rot|上下文压缩|恢复)[^\n]{0,40}(Agent|AI 助理|personal agent)'
+  - label: 本地模型体验/成本对比
+    pattern: '(?i)(Ollama|llama\.cpp|LM Studio|MLX|GGUF|本地模型)[^\n]{0,40}(实测|体验|成本|值不值得|对比)|(实测|体验|成本|值不值得|对比)[^\n]{0,40}(Ollama|llama\.cpp|LM Studio|MLX|GGUF|本地模型)'
+  - label: 单 Agent/多 Agent 取舍
+    pattern: '(?i)(单 Agent|多 Agent|single agent|multi-agent)[^\n]{0,40}(对比|翻车|没必要|踩坑|协作)|(对比|翻车|没必要|踩坑|协作)[^\n]{0,40}(单 Agent|多 Agent|single agent|multi-agent)'
+
+exclude_title:
+  - 招聘
+  - 卖课
+  - 副业变现
+  - 月入过万
+  - 代充
+  - 拼车
+  - 中转 API
+  - 算力租赁
+  - 硬件带货
+  - 纯概念鸡汤
+  - 无实操细节
+  - 医疗合规论文
+  - 金融合规论文
+  - 法务合规论文
+  - K8s 大集群运维
+
+exclude_title_regex:
+  - '(?i)(医疗|金融|法务).{0,15}(合规|监管).{0,8}(论文|白皮书)'
+  - '(?i)(企业级|大规模).{0,15}Kubernetes.{0,15}(集群|运维)'
+  - '(算力租赁|硬件带货|中转 API).{0,12}(推广|优惠|套餐)'
+
+exclude_text_regex:
+  - '(?i)(算力租赁|硬件带货).{0,15}(推广|优惠|套餐|下单)'
+  - '(医疗|金融|法务).{0,15}(合规论文|监管论文)'
+  - '纯概念.{0,10}鸡汤|无实操细节'
+
+sources:
+  github:
+    new_min_stars: 20
+    big_min_stars: 200
+    max_keep: 50
+    queries:
+      - personal AI assistant
+      - personal agent memory
+      - long-term memory agent
+      - agent guardrails
+      - agent sandbox
+      - human-in-the-loop agent
+      - agent approval
+      - agent infinite loop
+      - context rot agent
+      - multi-agent pitfalls
+      - Ollama local model
+      - llama.cpp
+      - LM Studio
+      - MLX local LLM
+      - prompt injection defense
+      - personal agent sqlite
+
+  linux_do:
+    max_pages: 12
+
+  v2ex:
+    search_queries:
+      - 个人 AI 助理
+      - 个人助理 长期记忆
+      - AI 误删
+      - Agent 删库 权限
+      - 全自动 翻车
+      - 多 Agent 踩坑
+      - Agent 死循环
+      - 本地跑模型
+      - Ollama 值不值得
+      - Mac Studio 本地模型
+      - 玩 Agent 踩坑
+      - Agent 避坑
+    search_pages: 2
+
+  juejin:
+    queries:
+      - 个人 AI 助理 长期记忆 搭建实战
+      - AI Agent 权限 人工审批 防误删
+      - Agent 死循环 失忆 上下文恢复
+      - 多 Agent 踩坑 单 Agent 对比
+      - 本地部署大模型 Ollama 成本实测
+      - Agent 防泄密 敏感文件保护
+      - 消费级电脑 本地模型 云端 API 对比
+      - AI 提效路线 新手实践
+    query_pages: 3
+    tags: [Agent, LLM, AIGC]
+    max_pages: 4
+
+  csdn:
+    queries:
+      - 个人 AI 助理 长期记忆 搭建实战
+      - AI Agent 权限 人工审批 防误删
+      - Agent 死循环 失忆 上下文恢复
+      - 多 Agent 踩坑 单 Agent 对比
+      - 本地部署大模型 Ollama 成本实测
+      - Agent 防泄密 敏感文件保护
+      - 消费级电脑 本地模型 云端 API 对比
+      - AI 提效路线 新手实践
+    max_pages: 3
+

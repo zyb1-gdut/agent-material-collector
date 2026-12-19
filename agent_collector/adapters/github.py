@@ -79,18 +79,21 @@ class GitHub(Adapter):
             if all(full != n for n, _ in self.dropped):
                 self.dropped.append((full, reason))
             return
+        text = " ".join([full, it.get("description") or "", " ".join(it.get("topics", []))])
+        matched_keywords = self.matcher.match(text)
+        if not matched_keywords:
+            return
         now = datetime.now(timezone.utc)
         created = parse_iso(it["created_at"])
         age_days = max((now - created).total_seconds() / 86400, 0.5)
         per_day = round(it["stargazers_count"] / age_days, 1)
         post = self.posts.get(full)
         if post is None:
-            text = " ".join([full, it.get("description") or "", " ".join(it.get("topics", []))])
             post = Post(
                 platform="github", post_id=full, title=full, url=it["html_url"],
                 published_at=created, updated_at=parse_iso(it["pushed_at"]),
                 comments_count=it.get("open_issues_count", 0), stars_or_collects=it["stargazers_count"],
-                summary=clean_text(it.get("description")), matched_keywords=self.matcher.match(text),
+                summary=clean_text(it.get("description")), matched_keywords=matched_keywords,
                 extra={"forks": it["forks_count"], "language": it.get("language"), "topics": it.get("topics", []),
                        "stars_per_day": per_day, "tracks": [], "trending": {}},
             )

@@ -1,0 +1,162 @@
+title: 主流 Skill 接入与实战
+description: Claude Code、Codex CLI、Cursor、Windsurf 等工具的 Skill/Rules 接入、场景实战与触发冲突排查
+default_days: 30
+default_sources: [github, linux_do, v2ex, juejin, csdn]
+
+keywords:
+  - Agent Skills
+  - Claude Code Skill
+  - Claude Code skills
+  - Codex Skill
+  - Codex skills
+  - Cursor Rules
+  - Cursor rules
+  - Windsurf Workflows
+  - Windsurf workflows
+  - SKILL.md
+  - skill.md
+  - .claude/skills
+  - .codex/skills
+  - .agents/skills
+  - AGENTS.md
+  - .cursorrules
+  - .cursor/rules
+  - .windsurfrules
+  - npx skills add
+  - skills.sh
+  - slash commands
+  - $skill
+  - 开源 Skill 安装
+  - Skill 安装
+  - Skill 接入
+  - Skill 不触发
+  - Skill 误触发
+  - Skill 冲突
+  - Skill description
+  - Skill description 优化
+  - Skill 开发
+  - Claude Code Skill 教程
+  - Codex Skill 配置
+  - 前端 UI Skill
+  - 代码审查 Skill
+  - 测试 Skill
+  - PPT Skill
+  - Excel Skill
+  - PDF Skill
+  - 办公文档 Skill
+  - plugin marketplace
+  - 插件市场
+  - 技能包
+  - anthropics/skills
+  - code review skill
+  - frontend skill
+  - pptx skill
+  - docx skill
+  - skill trigger
+  - skill description
+  - Cursor Rules 规则
+  - 跨工具复用 Skill
+  - Skill 触发排查
+  - Skill 冲突治理
+
+keyword_regex:
+  - label: Skill/Rules 安装配置
+    pattern: '(?i)(Claude Code|Codex|Cursor|Windsurf|Agent Skills|SKILL\.md)[^\n]{0,40}(安装|配置|目录|复用|接入)|(安装|配置|目录|复用|接入)[^\n]{0,40}(Claude Code|Codex|Cursor|Windsurf|Agent Skills|SKILL\.md)'
+  - label: Skill 触发与冲突排查
+    pattern: '(?i)(Skill|SKILL\.md|Rules?)[^\n]{0,35}(不触发|误触发|冲突|description|排查)|(不触发|误触发|冲突|description|排查)[^\n]{0,35}(Skill|SKILL\.md|Rules?)'
+  - label: Skill 实用场景
+    pattern: '(?i)(Skill|Skills?)[^\n]{0,35}(PPT|Excel|PDF|前端|UI|代码审查|code review|测试)|(PPT|Excel|PDF|前端|UI|代码审查|code review|测试)[^\n]{0,35}(Skill|Skills?)'
+
+exclude_title:
+  - 求职
+  - 培训班
+  - 卖课
+  - 训练营
+  - 代充
+  - 拼车
+  - 中转站
+  - 发卡
+  - 软考
+  - 面试题
+  - 游戏技能
+  - 英语口语
+  - 职场软技能
+  - 空壳导航站
+
+exclude_title_regex:
+  - '(?i)(DNF|原神).{0,15}技能'
+  - '(?i)(?<![A-Za-z0-9])LOL(?![A-Za-z0-9])'
+  - '英语口语.{0,12}skill|skill.{0,12}英语口语'
+  - '职场软技能|空壳导航站'
+
+exclude_text_regex:
+  - '(?i)(DNF|原神).{0,15}技能'
+  - '(?i)(?<![A-Za-z0-9])LOL(?![A-Za-z0-9])'
+  - '英语口语.{0,12}skill|skill.{0,12}英语口语'
+  - '职场软技能|空壳导航站'
+
+sources:
+  github:
+    new_min_stars: 10
+    big_min_stars: 100
+    max_keep: 50
+    queries:
+      - Agent Skills
+      - Claude Code skills
+      - Codex skills
+      - SKILL.md Claude Code
+      - SKILL.md Codex
+      - Cursor Rules
+      - Windsurf Workflows
+      - .claude skills
+      - .codex skills
+      - .agents skills
+      - npx skills
+      - skills.sh
+      - anthropics/skills
+      - code review skill
+      - frontend skill
+      - pptx skill
+      - playwright skill
+
+  linux_do:
+    max_pages: 12
+
+  v2ex:
+    search_queries:
+      - Skill 安装
+      - Skill 触发
+      - Skill 目录
+      - Codex Skill
+      - Claude Code Skill
+      - Cursor Rules
+      - Windsurf 规则
+      - Windsurf 工作流
+      - 开源 Skill 推荐
+      - Skill 踩坑
+    search_pages: 2
+
+  juejin:
+    queries:
+      - Claude Code Skill 安装使用教程
+      - Codex CLI Skill 配置目录触发
+      - Cursor Rules Windsurf 复用工作流
+      - SKILL.md 不触发冲突排查
+      - Agent Skill 前端 PPT 代码审查
+      - npx skills add 教程
+      - 开源 Skill 安装实战
+    query_pages: 3
+    tags: [Agent, AI编程, Claude]
+    max_pages: 4
+
+  csdn:
+    queries:
+      - Claude Code Skill 安装使用教程
+      - Codex CLI Skill 配置目录触发
+      - Cursor Rules Windsurf 复用工作流
+      - SKILL.md 不触发冲突排查
+      - Agent Skill 前端 PPT 代码审查
+      - npx skills add 教程
+      - 开源 Skill 安装实战
+    max_pages: 3
+

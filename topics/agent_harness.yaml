@@ -1,0 +1,141 @@
+title: Agent Harness
+description: 智能体运行框架、编码 Agent 执行环境与 Harness Engineering
+default_days: 30
+default_sources: [github, linux_do, v2ex, juejin, csdn]
+
+keywords:
+  - 智能体运行框架
+  - 智能体执行环境
+  - Agent 框架
+  - AI 编程框架
+  - 自主执行 Agent
+  - Agent 调度
+  - 工具调用循环
+  - 大模型外壳
+  - Agent Harness
+  - Harness Engineering
+  - Coding Agent
+  - AI Agent Runtime
+  - Agent Loop
+  - Autonomous Agent
+  - OpenHands
+  - OpenDevin
+  - OpenCode
+  - SWE-agent
+  - Claude Code
+  - DeepSeek Harness
+  - Codex CLI
+  - Aider
+  - Cline
+  - Roo Code
+  - Harness Engineering
+  - Claude Code 原理
+  - 开源 Agent 框架
+  - Agent 开发架构
+  - Agent Harness 实战
+  - Claude Code 架构拆解
+  - OpenHands OpenCode 对比
+  - 从零搭建 Coding Agent
+  - Harness
+  - Agent Runtime
+  - agent loop
+  - coding agent
+  - autonomous agent
+  - harness engineering
+
+keyword_regex:
+  - label: CC（Claude Code）
+    pattern: '(?<![A-Za-z0-9])CC(?![A-Za-z0-9])[^\n]{0,40}Claude Code|Claude Code[^\n]{0,40}(?<![A-Za-z0-9])CC(?![A-Za-z0-9])'
+  - label: Agent Harness 对比/选型
+    pattern: '(?i)(Claude Code|OpenHands|OpenCode|Codex CLI|SWE-agent)[^\n]{0,40}(对比|比较|选型|体验)|(对比|比较|选型|体验)[^\n]{0,40}(Claude Code|OpenHands|OpenCode|Codex CLI|SWE-agent)'
+
+exclude_title:
+  - 面试
+  - 训练营
+  - 卖课
+  - 兼职
+  - 成品号
+  - 拼车
+  - 合租
+  - 代充
+  - 中转站
+  - 邀请码
+  - 返利
+  - 线束
+  - 安全带
+  - 测试架
+
+exclude_title_regex:
+  - 'wiring[\s-]*harness'
+  - 'test[\s-]*harness'
+
+exclude_text_regex:
+  - 'wiring[\s-]*harness'
+  - '线束'
+  - '安全带'
+  - '测试架'
+
+sources:
+  github:
+    new_min_stars: 100
+    big_min_stars: 100
+    queries:
+      - agent harness
+      - harness engineering
+      - coding agent
+      - AI agent runtime
+      - OpenHands
+      - OpenCode
+      - SWE-agent
+      - Claude Code
+      - Codex CLI
+      - Aider
+      - Cline
+      - Roo Code
+      - DeepSeek Harness
+      - agent loop
+      - autonomous agent
+
+  linux_do:
+    max_pages: 12
+
+  v2ex:
+    search_queries:
+      - Harness
+      - Agent Harness
+      - OpenHands
+      - OpenCode
+      - Coding Agent
+      - Claude Code
+      - 开源 Agent 框架
+      - Agent 开发架构
+      - Codex CLI
+      - DeepSeek Harness
+    search_pages: 2
+
+  juejin:
+    queries:
+      - Agent Harness 实战
+      - Harness Engineering
+      - Claude Code 架构拆解
+      - OpenHands OpenCode 对比
+      - DeepSeek Harness
+      - 从零搭建 Coding Agent
+      - Agent Runtime
+      - Coding Agent
+    query_pages: 3
+    tags: [Agent, AI编程, Claude]
+    max_pages: 4
+
+  csdn:
+    queries:
+      - Agent Harness 实战
+      - Harness Engineering
+      - Claude Code 架构拆解
+      - OpenHands OpenCode 对比
+      - DeepSeek Harness
+      - 从零搭建 Coding Agent
+      - Agent Runtime
+      - Coding Agent
+    max_pages: 3
+

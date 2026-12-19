@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 from agent_collector.adapters import ADAPTERS
+from agent_collector import topics
 from agent_collector.export import find_output
 from agent_collector.models import TZ
 
@@ -70,6 +72,12 @@ def build_command(body: dict) -> tuple[list[str], str]:
     """把网页表单转成 collect.py 的参数。所有值都校验后才拼接，不经过 shell。"""
     run_id = datetime.now(TZ).strftime("%Y%m%d_%H%M%S")
     cmd = [sys.executable, "-u", "collect.py", "--run-id", run_id]
+
+    topic = body.get("topic") or ""
+    if topic and topic not in topics.list_topics(ROOT):
+        raise ValueError(f"没有这个主题：{topic}")
+    if topic:
+        cmd += ["--topic", topic]
 
     mode = body.get("mode", "created")
     if mode not in ("created", "active"):
@@ -163,7 +171,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/", "/index.html"):
             return self._send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
         if u.path == "/api/config":
-            return self._send(200, {"sources": list(ADAPTERS), "env": self._env_hints()})
+            return self._send(200, {"sources": list(ADAPTERS), "env": self._env_hints(),
+                                    "topics": topics.list_topics(ROOT), "default_topic": topics.DEFAULT})
         if u.path == "/api/status":
             since = int(parse_qs(u.query).get("since", ["0"])[0] or 0)
             return self._send(200, {
@@ -225,11 +234,62 @@ class Handler(BaseHTTPRequestHandler):
         return {k: found.get(k, False) for k in ("GITHUB_TOKEN", "V2EX_TOKEN", "LINUXDO_COOKIE", "PROXY_URL")}
 
 
+def reexec_in_venv():
+    """用 `python server.py` 启动时，如果当前解释器不是项目 .venv 里的那个，就换成它再启动。
+
+    网页触发的采集是用本进程的 sys.executable 去跑 collect.py 的。以前用错解释器（比如 conda base 或系统 python3），
+    依赖不全的运行会安静地少掉整个来源——LINUX DO 直接报 No module named 'curl_cffi'，其他来源看着却都正常。
+    """
+    venv = ROOT / ".venv" / "bin" / "python"
+    if not venv.exists() or os.environ.get("_COLLECTOR_REEXEC"):
+        return
+    try:
+        if Path(sys.executable).resolve() == venv.resolve():
+            return
+    except OSError:
+        pass
+    os.environ["_COLLECTOR_REEXEC"] = "1"
+    print(f"当前解释器是 {sys.executable}，改用项目虚拟环境重新启动：{venv}", flush=True)
+    try:
+        os.execv(str(venv), [str(venv), "-u", *sys.argv])
+    except OSError as e:
+        print(f"切换失败（{e}），继续用当前解释器启动", flush=True)
+        os.environ.pop("_COLLECTOR_REEXEC", None)
+
+
+def dep_check():
+    """网页里每次采集都是用启动本服务的这个 Python 跑 collect.py。
+    如果它不是项目 .venv 里的那个，缺依赖的运行会安静地少掉整个来源（比如 LINUX DO 报 No module named 'curl_cffi'），
+    所以启动时就把话说在前面。"""
+    import importlib
+    need = {"httpx": "所有来源", "yaml": "主题配置", "openpyxl": "Excel 导出", "curl_cffi": "LINUX DO"}
+    missing = []
+    for mod, use in need.items():
+        try:
+            importlib.import_module(mod)
+        except ImportError:
+            missing.append(f"{mod}（{use}）")
+    try:
+        importlib.import_module("DrissionPage")
+    except ImportError:
+        print("提示：没装 DrissionPage，LINUX DO 遇到 Cloudflare 质询时没有浏览器兜底（有 Cookie 时用不到）")
+    print(f"Python：{sys.executable}")
+    if missing:
+        print("!! 这个 Python 缺依赖：" + "、".join(missing))
+        print("   网页触发的采集会用它来跑 collect.py，缺的模块对应的来源会直接失败。")
+        print("   正确做法：停掉本服务，在项目目录执行 source .venv/bin/activate 后重新 python server.py")
+        print(f"   或者直接用虚拟环境里的解释器启动：{ROOT / '.venv' / 'bin' / 'python'} server.py")
+    else:
+        print("依赖检查通过")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true")
     args = ap.parse_args()
+    reexec_in_venv()
+    dep_check()
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}"
     print(f"采集台已启动：{url}（Ctrl+C 退出）")

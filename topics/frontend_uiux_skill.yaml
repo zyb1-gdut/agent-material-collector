@@ -1,0 +1,177 @@
+title: 前端 UI/UX 设计 Skill 评测
+description: 聚焦网页与产品界面设计、视觉还原、组件实现、交互体验、响应式布局和可访问性改进的前端 Skill
+default_days: 30
+default_sources: [github, linux_do, v2ex, juejin, csdn]
+
+keywords:
+  - 前端 UI
+  - 前端 UX
+  - UI Skill
+  - UX Skill
+  - frontend skill
+  - frontend design skill
+  - UI/UX skill
+  - web design skill
+  - interface design
+  - user interface design
+  - user experience design
+  - 网站设计
+  - 页面设计
+  - 产品界面
+  - 页面还原
+  - 视觉还原
+  - 设计稿还原
+  - screenshot to code
+  - image to code
+  - Figma to code
+  - Figma MCP
+  - 设计稿转代码
+  - 草图转代码
+  - 截图转网页
+  - 组件库
+  - UI component
+  - React component
+  - Vue component
+  - Tailwind UI
+  - shadcn/ui
+  - 设计系统
+  - design system
+  - 组件规范
+  - 交互设计
+  - interaction design
+  - micro interaction
+  - 微交互
+  - 用户体验
+  - user experience
+  - usability
+  - 信息架构
+  - information architecture
+  - 响应式布局
+  - responsive design
+  - 移动端适配
+  - mobile UI
+  - 可访问性
+  - accessibility
+  - WCAG
+  - ARIA
+  - keyboard navigation
+  - 视觉规范
+  - spacing system
+  - typography
+  - 排版系统
+  - 色彩系统
+  - animation
+  - 页面动效
+  - frontend benchmark
+  - UI benchmark
+  - UI evaluation
+  - visual evaluation
+  - frontend skill evaluation
+  - Skill 测评
+  - Agent Skills
+  - SKILL.md
+
+keyword_regex:
+  - label: UI/UX Skill 与页面实现
+    pattern: '(?i)(UI|UX|前端|网页|页面|界面|Figma|组件)[^\n]{0,45}(Skill|SKILL\.md|Agent|生成|实现|还原|重构)|(Skill|SKILL\.md|Agent|生成|实现|还原|重构)[^\n]{0,45}(UI|UX|前端|网页|页面|界面|Figma|组件)'
+  - label: 设计稿转代码
+    pattern: '(?i)(Figma|截图|图片|设计稿|草图)[^\n]{0,45}(转代码|转网页|还原|生成页面|实现)|(转代码|转网页|还原|生成页面|实现)[^\n]{0,45}(Figma|截图|图片|设计稿|草图)'
+  - label: UI 体验与可访问性
+    pattern: '(?i)(响应式|可访问性|交互|用户体验|微交互|组件规范)[^\n]{0,45}(优化|改进|评测|检查|设计)|(优化|改进|评测|检查|设计)[^\n]{0,45}(响应式|可访问性|交互|用户体验|微交互|组件规范)'
+  - label: 前端 UI 评测
+    pattern: '(?i)(前端|UI|UX|视觉还原|页面实现)[^\n]{0,45}(测评|评测|benchmark|eval|效果对比)|(测评|评测|benchmark|eval|效果对比)[^\n]{0,45}(前端|UI|UX|视觉还原|页面实现)'
+
+exclude_title:
+  - 招聘
+  - 内推
+  - 培训班
+  - 训练营
+  - 卖课
+  - 副业变现
+  - 月入过万
+  - 代做网站
+  - 模板代购
+  - 网页模板代下
+  - 拼车
+  - 代充
+
+exclude_title_regex:
+  - '(?i)(招聘|内推).{0,12}(前端|UI|UX|设计)'
+  - '(?i)(零基础|0基础).{0,12}(月入|副业|变现)'
+  - '(?i)(代做|代写|包接).{0,12}(网页|页面|界面|前端)'
+  - '(?i)(模板|源码).{0,12}(代购|出售|下载)'
+
+exclude_text_regex:
+  - '(?i)(代做|代写|包接).{0,15}(网页|页面|界面|前端)'
+  - '(?i)(培训班|训练营|卖课).{0,12}(优惠|报名|进群)'
+
+sources:
+  github:
+    new_min_stars: 10
+    big_min_stars: 100
+    max_keep: 50
+    queries:
+      - frontend design skill
+      - UI UX skill
+      - web design skill
+      - screenshot to code
+      - image to code
+      - Figma to code
+      - Figma MCP
+      - design system skill
+      - UI component generator
+      - responsive frontend skill
+      - accessibility skill
+      - frontend benchmark
+      - UI evaluation benchmark
+      - React UI skill
+      - Vue UI skill
+      - Tailwind design skill
+      - shadcn skill
+      - SKILL.md frontend
+
+  linux_do:
+    max_pages: 12
+
+  v2ex:
+    require_title_match: true
+    search_queries:
+      - 前端 UI Skill
+      - UI UX Skill
+      - 设计稿转代码
+      - 截图生成页面
+      - Figma to code
+      - Claude 前端页面实现
+      - 组件库设计规范
+      - 响应式布局实战
+      - 可访问性改进
+      - 前端界面设计评测
+    search_pages: 2
+
+  juejin:
+    queries:
+      - 前端 UI UX Skill 实战
+      - 设计稿截图转代码生成页面
+      - Figma MCP 前端页面还原
+      - AI 实现响应式组件与交互
+      - 设计系统组件规范最佳实践
+      - 前端可访问性改进实战
+      - UI 视觉还原和生成效果评测
+      - React Vue 页面设计 Skill
+      - Tailwind shadcn 前端界面实现
+    query_pages: 3
+    tags: [前端, React.js, Vue.js, AI编程]
+    max_pages: 4
+
+  csdn:
+    queries:
+      - 前端 UI UX Skill 实战
+      - 设计稿截图转代码生成页面
+      - Figma MCP 前端页面还原
+      - AI 实现响应式组件与交互
+      - 设计系统组件规范最佳实践
+      - 前端可访问性改进实战
+      - UI 视觉还原和生成效果评测
+      - React Vue 页面设计 Skill
+      - Tailwind shadcn 前端界面实现
+    max_pages: 3

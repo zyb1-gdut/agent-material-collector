@@ -1,0 +1,135 @@
+title: 个人知识库与 RAG
+description: 个人和团队知识库搭建、RAG 产品选型、检索效果优化与持续维护
+default_days: 30
+default_sources: [github, linux_do, v2ex, juejin, csdn]
+
+keywords:
+  - 个人知识库
+  - 本地知识库
+  - 团队知识库
+  - RAG 实战
+  - NotebookLM
+  - Dify 知识库
+  - Dify RAG
+  - RAGFlow
+  - AnythingLLM
+  - FastGPT
+  - LightRAG
+  - Obsidian AI
+  - Obsidian RAG
+  - 知识库答非所问
+  - 文档分块
+  - Chunking
+  - chunking strategy
+  - 混合检索
+  - hybrid search
+  - rerank
+  - 重排
+  - 知识库更新
+  - 知识库维护
+  - personal knowledge base AI
+  - local RAG
+  - agentic RAG
+  - 向量检索
+  - BM25
+  - RAG 踩坑
+  - NotebookLM Dify 对比
+  - 小团队知识库
+  - 文档问答
+  - RAG 答非所问
+  - RAGFlow 实战
+  - AnythingLLM 实战
+  - KB
+
+keyword_regex:
+  - label: 知识库选型/对比
+    pattern: '(?i)(NotebookLM|Dify|RAGFlow|AnythingLLM|FastGPT|LightRAG|Obsidian)[^\n]{0,40}(对比|选型|实战|知识库)|(对比|选型|实战|知识库)[^\n]{0,40}(NotebookLM|Dify|RAGFlow|AnythingLLM|FastGPT|LightRAG|Obsidian)'
+  - label: KB（知识库）
+    pattern: '(?i)(?<![A-Za-z0-9])KB(?![A-Za-z0-9])[^\n]{0,30}(RAG|knowledge|知识库)|(RAG|knowledge|知识库)[^\n]{0,30}(?<![A-Za-z0-9])KB(?![A-Za-z0-9])'
+  - label: RAG 检索效果优化
+    pattern: '(?i)(RAG|知识库)[^\n]{0,40}(答非所问|分块|chunking|混合检索|hybrid search|rerank|重排)|(答非所问|分块|chunking|混合检索|hybrid search|rerank|重排)[^\n]{0,40}(RAG|知识库)'
+
+exclude_title:
+  - 付费课程
+  - 代部署报价
+  - 招聘
+  - 内推
+  - 微调训练教程
+  - 纯数学推导
+
+exclude_title_regex:
+  - '(纯|仅)论文.{0,12}(推导|证明)'
+  - '(微调|fine[\s-]?tuning).{0,12}(训练教程|从零训练)'
+  - '(私有化部署|知识库部署).{0,15}(报价|咨询|联系销售)'
+
+exclude_text_regex:
+  - '(代部署|私有化部署).{0,15}(报价|咨询|联系销售)'
+  - '付费课程.{0,12}(报名|购买|优惠)'
+
+sources:
+  github:
+    new_min_stars: 20
+    big_min_stars: 200
+    max_keep: 50
+    queries:
+      - personal knowledge base
+      - local RAG
+      - RAG
+      - knowledge base
+      - NotebookLM
+      - Dify RAG
+      - RAGFlow
+      - AnythingLLM
+      - FastGPT
+      - LightRAG
+      - Obsidian RAG
+      - chunking strategy
+      - hybrid search
+      - rerank
+      - agentic RAG
+
+  linux_do:
+    max_pages: 30
+
+  v2ex:
+    search_queries:
+      - 个人知识库
+      - NotebookLM
+      - Dify 知识库
+      - RAG 踩坑
+      - Obsidian AI
+      - 本地 RAG
+      - RAGFlow
+      - AnythingLLM
+      - 知识库答非所问
+      - 团队知识库
+    search_pages: 2
+
+  juejin:
+    queries:
+      - 个人知识库搭建
+      - RAG 答非所问
+      - 文档分块
+      - NotebookLM Dify 对比
+      - 团队知识库
+      - RAGFlow 实战
+      - AnythingLLM 实战
+      - 混合检索 rerank
+      - 知识库更新维护
+    query_pages: 3
+    tags: [LLM, AIGC]
+    max_pages: 4
+
+  csdn:
+    queries:
+      - 个人知识库搭建
+      - RAG 答非所问
+      - 文档分块
+      - NotebookLM Dify 对比
+      - 团队知识库
+      - RAGFlow 实战
+      - AnythingLLM 实战
+      - 混合检索 rerank
+      - 知识库更新维护
+    max_pages: 3
+

@@ -1,0 +1,173 @@
+# SEO Agent 主题：传统 SEO、AI 时代的搜索优化（GEO/AEO/LLMO）、以及工具与 Agent 化实践。
+# 只写需要覆盖的部分，其余（评论配额、翻译、共振、历史库结构）继承 config.yaml。
+title: SEO Agent
+description: 传统 SEO、GEO/AEO 等 AI 搜索优化、SEO 工具与 Agent 化实践（不含黑帽与代运营）
+
+# 这个主题默认只跑这三个来源（命令行不写 --sources、网页选中主题时都按这个来）：
+# - CSDN：30 条几乎全是 weixin_ 小号同一天群发的「四标融合 GEO」AI 洗稿，信噪比太低
+# - LINUX DO：过 84 次 Cloudflare、耗时 11 分半，只换回 5 条百度网盘卖课贴，性价比太低
+# 仍可用 --sources github,v2ex,juejin,csdn,linux_do 显式打开
+default_sources: [github, v2ex, juejin]
+# 这个主题的时间窗口：SEO 的文章 30 天里才有足够样本，忘了写 --days 也不会退回默认的 3 天
+default_days: 30
+
+keywords:
+  # —— 传统 SEO ——
+  - seo
+  - 搜索引擎优化
+  - serp
+  - 关键词研究
+  - 关键词调研
+  - 关键词挖掘
+  - 外链
+  - 结构化数据
+  - schema markup
+  - 技术 seo
+  - technical seo
+  - core web vitals
+  - robots.txt
+  - sitemap
+  - 谷歌收录
+  - google 收录
+  - 搜索引擎抓取
+  # —— AI 时代的搜索优化 ——
+  - ai seo
+  - 生成式引擎优化
+  - geo 优化
+  - aeo
+  - 答案引擎优化
+  - llmo
+  - ai 搜索优化
+  - ai overviews
+  - llms.txt
+  - ai visibility
+  - 出海建站
+  - 独立站 seo
+  # —— 工具链与 Agent 化（programmatic seo 明确保留）——
+  - seo agent
+  - seo automation
+  - programmatic seo
+  - rank tracker
+  - serp api
+  - content brief
+  - seo mcp
+  - gsc mcp
+  - seo skill
+  - google search console
+  - gsc
+  - dataforseo
+
+# 英文 GEO 不做一刀切：只有和 SEO/AI/LLM/搜索相关词出现在同一段（40 字符内）才算，避免 "geo location" 这类地理词误撞
+keyword_regex:
+  - label: GEO
+    pattern: '(?<![A-Za-z0-9])geo(?![A-Za-z0-9])[^\n]{0,40}(?<![A-Za-z0-9])(seo|ai|llm|search|perplexity|chatgpt|visibility|citation|generative)(?![A-Za-z0-9])'
+  - label: GEO
+    pattern: '(?<![A-Za-z0-9])(seo|ai|llm|search|perplexity|chatgpt|visibility|citation|generative)[^\n]{0,40}(?<![A-Za-z0-9])geo(?![A-Za-z0-9])'
+
+# 标题黑名单：SEO 是黑产最密集的领域之一，不做这一步 V2EX 和 CSDN 会被代运营广告灌满
+# 注意：站群、黑帽手法属于排除项，所以放这里而不是关键词里
+exclude_title_regex:
+  - '代做\s*seo'
+  - '快速排名'
+  - '排名包上'
+  - '包上首页'
+  - '外链(出售|买卖|代发|批發)'
+  - '站群'
+  - '蜘蛛池'
+  - '泛目录'
+  - '快排'
+  - '黑帽'
+  - '关键词排名(包|保证)'
+  - '微信同号'
+  - '加\s*v\b'
+  - 'QQ\s*群'
+  - '日引\s*\d+'
+  - '引流(方法|技巧|脚本)'
+
+sources:
+  github:
+    queries:
+      - seo agent
+      - ai seo
+      - seo automation
+      - programmatic seo
+      - serp api
+      - seo crawler
+      - llms.txt
+      - seo mcp
+      - gsc mcp
+      - dataforseo
+      - ai visibility
+      - geo seo
+    new_min_stars: 30      # SEO 项目整体星数偏低，门槛放低，否则新项目轨道会是空的
+    big_min_stars: 300
+    max_keep: 35
+
+  juejin:
+    # SEO 标签存量只有一千多篇，而 GEO / SEO Agent 的文章多半打的是 AI、出海标签，所以标签和关键词两条路都走
+    tags: [SEO]
+    queries: [AI SEO, GEO, SEO Agent, llms.txt, 出海 SEO, 关键词调研, 独立站 SEO, AI visibility]
+    query_pages: 3
+    max_pages: 6
+    max_per_author: 2      # GEO 代理商矩阵号会一天连发好几篇，同作者只留最热的 2 篇
+    # 掘金的软广标题往往很正经（「2026 GEO 优化公司怎么选」），但正文/摘要里一定带服务商名或招商话术。
+    # 只放在掘金：GitHub 的「白皮书」是正常项目词，V2EX 上也没验证出这一批，避免误伤。
+    exclude_text_regex:
+      # “服务商”单独一条：实测剩下的软广标题写的是「服务商技术选型」「六家服务商底牌」「找 GEO 服务商」，
+      # 宽泛的 服务商推荐/选型 挡不住。正常技术文在这个领域很少自称服务商。
+      - '服务商'
+      - '服务商推荐'
+      - '服务商选型'
+      - '服务商怎么选'
+      - 'GEO\s*(外包|推广|营销)'
+      - '机构横评'
+      - '公司推荐'
+      - '公司哪家好'
+      - '公司怎么选'
+      - '优化公司'
+      - '推广公司'
+      - '运营中心'
+      - '白皮书'
+      - '荣获.*资质'
+      - '四标融合'
+      - '盾码无界'
+      - '君点科技'
+      - '芯图GEO'
+      - '即推GEO'
+      - '智汇知答'
+      - '蓉搜'
+
+  v2ex:
+    search_queries: [seo, 搜索引擎优化, 出海 seo, google seo, 独立站 seo, geo 优化]
+    nodes: [create, share, programmer, qna, tech, aigc, openai, claude]
+    # V2EX 的帖子经常很长（简历、项目介绍），正文里顺带提到一次 SEO 就被收进来。这个主题要求标题必须命中：
+    # 实测 53 条里有一半是求职简历、博客模板、甚至聊咖啡时打字玩笑，标题命中能全部挡掉。
+    require_title_match: true
+    exclude_title_regex:
+      - '[\[【]\s*求职'
+      - '[\[【]\s*个人接单'
+      - '招聘'
+      - '中转站'
+      - '进群'
+      - '送.{0,10}(元|美元|[$＄刀])'
+      - '抽奖'
+      - '代做\s*seo'
+      - '快速排名'
+      - '包上首页'
+      - '外链(出售|买卖|代发)'
+      - '站群'
+      - '蜘蛛池'
+      - '关键词排名(包|保证)'
+      - '微信同号'
+      - '加\s*v\b'
+      - 'QQ\s*群'
+      - '日引\s*\d+'
+
+  linux_do:
+    categories: ["develop/4", "resource/14", "news/34"]
+
+  csdn:
+    queries: [AI SEO, GEO 优化, SEO Agent, llms.txt, 独立站 SEO, 谷歌收录]
+    max_pages: 3
+    max_per_author: 1      # 这个领域洗稿多，作者限额收到 1 篇
+    max_keep: 30

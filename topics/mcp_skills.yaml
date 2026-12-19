@@ -1,0 +1,125 @@
+title: MCP 与 Skills 实用配置
+description: MCP Server 与 Agent Skills 的实测、配置、选型和安全避坑
+default_days: 30
+default_sources: [github, linux_do, v2ex, juejin, csdn]
+
+keywords:
+  - MCP
+  - Model Context Protocol
+  - MCP server
+  - MCP 推荐
+  - MCP 实战
+  - MCP 配置
+  - MCP 安全
+  - Skill 开发
+  - Skill 推荐
+  - Skills 对比 MCP
+  - 浏览器自动化 MCP
+  - 本地笔记 MCP
+  - MCP 烧 Token
+  - 装太多 MCP
+  - MCP context bloat
+  - MCP security
+  - Claude Skills
+  - Agent Skills
+  - SKILL.md
+  - Playwright MCP
+  - Obsidian MCP
+  - Filesystem MCP
+  - Chrome DevTools MCP
+  - Context7
+  - mcp-server
+  - 手写 Skill
+  - 常用 MCP
+  - MCP 安装配置
+  - MCP 权限
+  - MCP 提示词注入
+  - MCP 隐私安全
+  - MCP 与 Skill
+
+keyword_regex:
+  - label: MCP/Skills 配置与推荐
+    pattern: '(?i)(MCP|Skill|Skills|SKILL\.md)[^\n]{0,40}(推荐|配置|实战|安装|开发|对比)|(推荐|配置|实战|安装|开发|对比)[^\n]{0,40}(MCP|Skill|Skills|SKILL\.md)'
+  - label: MCP 上下文消耗
+    pattern: '(?i)(MCP|Skills?)[^\n]{0,40}(Token|上下文|context|变慢|变笨)|(Token|上下文|context|变慢|变笨)[^\n]{0,40}(MCP|Skills?)'
+
+exclude_title:
+  - 求职
+  - 卖课
+  - 培训班
+  - 代写
+  - 中转站
+  - 拼车
+  - 二手
+  - 纯新闻通稿
+  - 源码逐行解析
+  - 成品号
+  - 低价代充
+  - 返佣
+  - 抽奖
+
+exclude_title_regex:
+  - '源码.{0,8}逐行解析'
+  - '(中转站|代充|拼车).{0,12}(MCP|Claude|账号)'
+
+sources:
+  github:
+    new_min_stars: 10
+    big_min_stars: 100
+    max_keep: 50
+    queries:
+      - MCP server
+      - Model Context Protocol
+      - Claude Skills
+      - Agent Skills
+      - Playwright MCP
+      - Obsidian MCP
+      - Filesystem MCP
+      - Chrome DevTools MCP
+      - Context7
+      - SKILL.md
+      - MCP security
+      - MCP context
+
+  linux_do:
+    max_pages: 12
+
+  v2ex:
+    search_queries:
+      - MCP 推荐
+      - MCP 实战
+      - Skills
+      - 装太多 MCP
+      - 浏览器 MCP
+      - Obsidian MCP
+      - MCP 安全
+      - Skill 开发
+      - MCP 烧 Token
+    search_pages: 2
+
+  juejin:
+    queries:
+      - MCP 实战
+      - MCP 和 Skill
+      - 常用 MCP
+      - 手写 Skill
+      - MCP 安全
+      - 浏览器自动化 MCP
+      - Obsidian MCP
+      - MCP 上下文消耗
+    query_pages: 3
+    tags: [MCP, Agent, Claude]
+    max_pages: 4
+
+  csdn:
+    queries:
+      - MCP 实战
+      - MCP 和 Skill
+      - 常用 MCP
+      - 手写 Skill
+      - MCP 安全
+      - 浏览器自动化 MCP
+      - Obsidian MCP
+      - MCP 上下文消耗
+    max_pages: 3
+

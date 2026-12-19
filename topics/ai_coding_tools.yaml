@@ -1,0 +1,137 @@
+title: AI 编程入门与选型
+description: Cursor、Claude Code、Codex 等 AI 编程工具的入门、形态对比、真实体验与选型
+default_days: 30
+default_sources: [github, linux_do, v2ex, juejin, csdn]
+
+keywords:
+  - AI 编程
+  - AI 写代码
+  - AI 编程工具
+  - AI Coding
+  - Vibe Coding
+  - 氛围编程
+  - Cursor
+  - Claude Code
+  - Codex
+  - Codex CLI
+  - GitHub Copilot
+  - Windsurf
+  - Trae
+  - Kiro
+  - Cline
+  - Roo Code
+  - Aider
+  - CLI Agent
+  - 命令行 Agent
+  - 编程助手
+  - IDE Agent
+  - AGENTS.md
+  - CLAUDE.md
+  - Cursor Rules
+  - .cursorrules
+  - 规则文件
+  - 小项目 AI 编程
+  - AI 改代码
+  - AI 编程入门
+  - AI 编程工具选型
+  - AI 编程工具对比
+  - Vibe Coding 踩坑
+  - AI 编程实战
+  - coding agent
+  - AI coding
+  - Cursor Claude Code Codex
+  - CLI coding agent
+  - coding assistant
+
+keyword_regex:
+  - label: AI 编程对比/选型/订阅体验
+    pattern: '(?i)(AI|Cursor|Claude Code|Codex|Copilot|Windsurf|Trae|Kiro|Cline|Aider)[^\n]{0,40}(对比|比较|选型|订阅|值不值)|(对比|比较|选型|订阅|值不值)[^\n]{0,40}(AI|Cursor|Claude Code|Codex|Copilot|Windsurf|Trae|Kiro|Cline|Aider)'
+  - label: AI 改代码返工/避坑
+    pattern: '(?i)(AI|Cursor|Claude Code|Codex|Copilot|Windsurf|Trae|Kiro|Cline|Aider)[^\n]{0,40}(返工|改坏代码|踩坑|避坑)|(返工|改坏代码|踩坑|避坑)[^\n]{0,40}(AI|Cursor|Claude Code|Codex|Copilot|Windsurf|Trae|Kiro|Cline|Aider)'
+  - label: CC（Claude Code）
+    pattern: '(?<![A-Za-z0-9])CC(?![A-Za-z0-9])[^\n]{0,40}Claude Code|Claude Code[^\n]{0,40}(?<![A-Za-z0-9])CC(?![A-Za-z0-9])'
+
+exclude_title:
+  - 拼车
+  - 成品号
+  - 独享号
+  - 低价代充
+  - 邀请码
+  - 中转站
+  - 返佣
+  - 破解补丁
+  - 训练营
+  - 培训班
+  - 招聘
+  - 内推
+  - 副业变现
+  - 月入过万
+
+exclude_title_regex:
+  - '白嫖.{0,8}邀请码'
+  - '零基础.{0,12}月入过万'
+  - '破解.{0,8}(补丁|工具)'
+
+sources:
+  github:
+    new_min_stars: 50
+    big_min_stars: 50
+    queries:
+      - AI coding
+      - vibe coding
+      - coding agent
+      - Cursor Rules
+      - AGENTS.md
+      - CLAUDE.md
+      - Claude Code
+      - Codex CLI
+      - GitHub Copilot
+      - Windsurf
+      - Trae
+      - Kiro
+      - Cline
+      - Roo Code
+      - Aider
+    max_keep: 50
+
+  linux_do:
+    max_pages: 12
+
+  v2ex:
+    search_queries:
+      - Cursor Claude Code Codex
+      - CLI 客户端 编程
+      - 小项目 AI 编程
+      - Vibe Coding 踩坑
+      - 订阅 值不值
+      - AGENTS.md 怎么写
+      - AI 改代码 返工
+      - 新手 AI 编程 推荐
+      - Windsurf Trae
+      - Copilot 编程
+    search_pages: 2
+
+  juejin:
+    queries:
+      - Cursor Claude Code Codex 对比
+      - AI 编程工具选型
+      - Vibe Coding 入门实战
+      - CLAUDE.md AGENTS.md 最佳实践
+      - AI 编程避坑指南
+      - AI 改代码返工
+      - CLI Agent 入门
+    query_pages: 3
+    tags: [AI编程, Claude, Cursor, AIGC]
+    max_pages: 4
+
+  csdn:
+    queries:
+      - Cursor Claude Code Codex 对比
+      - AI 编程工具选型
+      - Vibe Coding 入门实战
+      - CLAUDE.md AGENTS.md 最佳实践
+      - AI 编程避坑指南
+      - AI 改代码返工
+      - CLI Agent 入门
+    max_pages: 3
+

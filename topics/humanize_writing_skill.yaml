@@ -1,0 +1,152 @@
+title: 去 AI 味改写 Skill 评测
+description: 聚焦中文与英文文案的自然化改写、去模板腔、保真润色、风格迁移和 AI 写作痕迹评测
+default_days: 30
+default_sources: [github, linux_do, v2ex, juejin, csdn]
+
+keywords:
+  - 去AI味
+  - 去 AI味
+  - 去 AI味改写
+  - 去AI味改写
+  - AI味
+  - AI腔
+  - 机器人味
+  - 模板腔
+  - 自然化改写
+  - AI writing humanizer
+  - AI text humanizer
+  - humanize AI text
+  - humanizing AI writing
+  - humanized rewriting
+  - natural writing
+  - anti-AI writing
+  - de-AI
+  - deai
+  - reduce AI tone
+  - remove AI tone
+  - rewrite AI text
+  - AI text rewriting
+  - LLM writing detector
+  - AI writing detector
+  - prose rewrite
+  - prose rewriting
+  - prose polish
+  - 文案润色
+  - 中文润色
+  - 中文改写
+  - 保原意改写
+  - 文风改写
+  - 风格迁移
+  - style transfer
+  - style rewriting
+  - content rewriting
+  - paraphrasing
+  - rewrite skill
+  - writing skill
+  - humanizer skill
+  - SKILL.md humanizer
+  - humanizer prompt
+  - rewrite prompt
+  - writing quality evaluation
+  - AI writing benchmark
+  - text style evaluation
+  - naturalness evaluation
+  - 改写测评
+  - 文风评测
+  - 自然度评测
+
+keyword_regex:
+  - label: 去 AI 腔改写
+    pattern: '(?i)(去 AI味|去AI味|AI腔|机器人味|模板腔|de[- ]?AI|humaniz(e|er))[^\n]{0,45}(改写|润色|文案|提示词|Skill|写作)|(改写|润色|文案|提示词|Skill|写作)[^\n]{0,45}(去 AI味|去AI味|AI腔|机器人味|模板腔|de[- ]?AI|humaniz(e|er))'
+  - label: 保真与风格改写
+    pattern: '(?i)(保原意|不改变原意|忠实改写|paraphras|style transfer|文风)[^\n]{0,45}(改写|重写|润色|风格|测评)|(改写|重写|润色|风格|测评)[^\n]{0,45}(保原意|不改变原意|忠实改写|paraphras|style transfer|文风)'
+  - label: 改写效果评测
+    pattern: '(?i)(自然度|AI味|人类感|改写效果|writing quality|naturalness)[^\n]{0,45}(评测|测评|benchmark|对比|打分)|(评测|测评|benchmark|对比|打分)[^\n]{0,45}(自然度|AI味|人类感|改写效果|writing quality|naturalness)'
+
+exclude_title:
+  - 毕业论文代写
+  - 论文代写
+  - 作业代写
+  - 降AIGC率代做
+  - 降AI率代做
+  - 学术降重代做
+  - 拼车
+  - 代充
+  - 卖课
+  - 招聘
+  - 内推
+  - 月入过万
+
+exclude_title_regex:
+  - '(?i)(论文|毕业论文|作业).{0,12}(代写|代做|包过)'
+  - '(?i)(降|降低|规避).{0,8}(AIGC|AI率|检测).{0,12}(代做|代写|接单)'
+  - '(?i)(硬件|账号|API).{0,10}(代充|转存|拼车)'
+
+exclude_text_regex:
+  - '(?i)(论文|毕业论文|作业).{0,15}(代写|代做|包过)'
+  - '(?i)(降|降低|规避).{0,8}(AIGC|AI率|检测).{0,12}(代做|代写|接单)'
+
+sources:
+  github:
+    new_min_stars: 10
+    big_min_stars: 100
+    max_keep: 50
+    queries:
+      - AI text humanizer
+      - humanize AI text
+      - AI writing humanizer
+      - anti-AI writing
+      - de-AI writing
+      - reduce AI tone
+      - natural writing rewrite
+      - Chinese text humanizer
+      - Chinese prose rewriting
+      - prose rewrite skill
+      - rewriting skill
+      - writing style skill
+      - SKILL.md humanizer
+      - AI writing detector
+      - AI writing benchmark
+      - paraphrasing style transfer
+      - text naturalness evaluation
+
+  linux_do:
+    max_pages: 12
+
+  v2ex:
+    search_queries:
+      - 去AI味改写
+      - 中文改写润色
+      - 人类化改写
+      - AI 腔模板腔
+      - 文风改写 Skill
+      - 写作 Skill 提示词
+      - 保原意改写
+      - 自然度评测
+      - AI写作检测
+      - 去机器味提示词
+    search_pages: 2
+
+  juejin:
+    queries:
+      - 去AI味改写 中文文案润色实战
+      - AI写作自然化改写保原意
+      - Humanizer 去AI腔提示词 Skill
+      - 中文文风迁移改写测评
+      - 剔除模板句式写作风格优化
+      - AI写作自然度基准评测
+      - SKILL.md 文案改写 Skill
+    query_pages: 3
+    tags: [Agent, AI写作, LLM, AIGC]
+    max_pages: 4
+
+  csdn:
+    queries:
+      - 去AI味改写 中文文案润色实战
+      - AI写作自然化改写保原意
+      - Humanizer 去AI腔提示词 Skill
+      - 中文文风迁移改写测评
+      - 剔除模板句式写作风格优化
+      - AI写作自然度基准评测
+      - SKILL.md 文案改写 Skill
+    max_pages: 3

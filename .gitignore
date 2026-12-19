@@ -4,4 +4,5 @@ __pycache__/
 *.pyc
 .DS_Store
 output/
-history.db*
+history*.db*
+.cache/

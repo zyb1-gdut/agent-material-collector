@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 import random
 import re
+import socket
 import threading
 import time
 from datetime import datetime, timezone
@@ -158,6 +159,77 @@ class Fetcher:
 
     def post(self, url, **kw):
         return self.request("POST", url, **kw)
+
+
+# 各来源用来探测代理链路的地址：能拿到任何响应（含 4xx/5xx）就算代理通了，这里不关心站点本身答不答
+PROBE_URLS = {
+    "github": "https://api.github.com/rate_limit",     # 不消耗 search 配额
+    "v2ex": "https://www.v2ex.com/api/topics/hot.json",
+    "linux_do": "https://linux.do/latest.json",
+    "csdn": "https://so.csdn.net/so/search?q=agent",
+    "juejin": "https://api.juejin.cn/",
+}
+_PROBE_FALLBACK = "https://www.google.com/generate_204"
+
+
+def split_host_port(proxy_url: str) -> tuple[str, int]:
+    from urllib.parse import urlparse
+    p = urlparse(proxy_url if "://" in proxy_url else f"http://{proxy_url}")
+    return (p.hostname or "127.0.0.1"), (p.port or (443 if p.scheme == "https" else 80))
+
+
+def explain_proxy_error(e: BaseException) -> str:
+    """把底层异常翻译成“该怎么改”的话。"""
+    s = f"{type(e).__name__}: {e}"
+    if "UNEXPECTED_EOF" in s or "EOF occurred in violation of protocol" in s:
+        return "代理收下了 CONNECT 又把隧道切断了（TLS 握手中途 EOF）——通常是代理客户端没退干净或它的节点连不出去"
+    if "Connection refused" in s or "ConnectError" in s and "refused" in s.lower():
+        return "代理端口没有程序在监听——端口写错了，或者代理客户端没开"
+    if "Tunnel connection failed" in s or "407" in s:
+        return "代理拒绝了 CONNECT（需要认证或被规则拦截）"
+    if "timed out" in s.lower() or isinstance(e, (httpx.TimeoutException, OSError)) and "timeout" in s.lower():
+        return "连接代理或等隧道建立超时"
+    if "Name or service not known" in s or "nodename nor servname" in s:
+        return "代理地址解析不了"
+    return s
+
+
+def check_proxy(proxy_url: str, sources: list[str] | None = None, timeout: float = 12) -> dict:
+    """启动时的代理预检：先用 TCP 查端口通不通，再真的发一个请求看隧道能不能建起来。
+
+    两种情况要区分开：
+      * 端口没人监听  → PROXY_URL 写错了端口（换过代理客户端最常见）
+      * 端口能连、但请求全挂在 TLS 握手 → 旧客户端没退出占着这个端口，或者它的节点/订阅已经失效
+    判据只看“有没有拿到响应”，4xx/5xx 也算通。
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    host, port = split_host_port(proxy_url)
+    t0 = time.time()
+    tcp_ok, tcp_detail = True, ""
+    try:
+        with socket.create_connection((host, port), timeout=min(timeout, 5)):
+            pass
+    except Exception as e:
+        tcp_ok, tcp_detail = False, explain_proxy_error(e)
+
+    names = [s for s in (sources or []) if s] or [""]
+
+    def probe(name: str) -> dict:
+        url = PROBE_URLS.get(name, _PROBE_FALLBACK)
+        try:
+            with httpx.Client(proxy=proxy_url, timeout=timeout, follow_redirects=False,
+                              headers={"User-Agent": UA}) as c:
+                r = c.get(url)
+            return {"source": name, "url": url, "ok": True, "status": r.status_code, "error": ""}
+        except Exception as e:
+            return {"source": name, "url": url, "ok": False, "status": 0, "error": explain_proxy_error(e),
+                    "raw": f"{type(e).__name__}: {e}"}
+
+    with ThreadPoolExecutor(max_workers=min(5, len(names))) as ex:
+        probes = list(ex.map(probe, names))
+    ok = tcp_ok and any(p["ok"] for p in probes)
+    return {"ok": ok, "tcp_ok": tcp_ok, "tcp_detail": tcp_detail, "proxy": proxy_url,
+            "host": host, "port": port, "probes": probes, "elapsed": round(time.time() - t0, 1)}
 
 
 def strip_html(s: str | None) -> str:

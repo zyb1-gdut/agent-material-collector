@@ -102,8 +102,10 @@ sources:
     cf_browser_headless: false         # false=直接弹可视 Chrome（实测 2 秒过盾，跳过无头那 30 秒）；true=先无头，过不了再弹窗口
     cf_browser_wait_sec: 30            # 仅 headless: true 时：无头模式等待过盾的秒数
     cf_browser_manual_wait_sec: 120    # 首次启动过盾时，可视窗口里等你手动点一下的秒数
-    cf_browser_recheck_wait_sec: 20    # 浏览器已经用上之后，中途再遇到质询/读取失败时的等待秒数（单条失败最多拖这么久）
+    cf_browser_recheck_wait_sec: 90    # 浏览器已经用上之后，中途再遇到质询时的等待秒数。实测翻页时常被再次质询，验证框不会自己过，要留时间在窗口里手动点一下
     cf_browser_chrome_path: ""         # 留空自动查找 Chrome；装在非默认位置才需要填可执行文件路径
+    cf_browser_profile_dir: .cache/chrome-linux-do   # 独立的持久 profile：过一次盾，Cookie 留到下次运行，不用每次从零过盾；--cf-reset 可清空
+    cf_browser_follow_system_proxy: false            # false=Chrome 直连（加 --no-proxy-server），和 HTTP 客户端走同一出口；系统代理必须和 Python 一致时才改 true
     categories: ["develop/4", "news/34", "resource/14"]   # 留空则扫全站 /latest
     max_pages: 30
     delay: [5, 8]             # Cloudflare 对 linux.do 限流很严，间隔不要调小

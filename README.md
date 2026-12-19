@@ -115,9 +115,59 @@ LINUX DO 偶尔对纯 HTTP 客户端返回 `403 cf-mitigated=challenge`。这是
 3. 用浏览器**顶层导航直接打开被质询的 `.json` 地址**过盾（质询挂在 `.json` 接口上，打开首页不会触发，也拿不到 `cf_clearance`），页面内容解析成合法 JSON 才算通过。之后列表和评论优先在页面里用 `fetch` 取（带 Discourse 前端的请求头）；`fetch` 被拒就自动改用同一标签页导航读 JSON。保持原来的 5 到 8 秒请求间隔；列表和评论共用同一个浏览器，只过一次盾
 4. 默认直接弹可视窗口，最多等你手动点 120 秒；`cf_browser_headless: true` 时先无头 30 秒再弹窗口。中途凭证过期会自动重新过盾，这时只等 20 秒
 
-相关配置：`cf_browser_headless`（默认 false，直接弹可视 Chrome，实测约 2 秒过盾；true 则先无头）、`cf_browser_wait_sec`、`cf_browser_manual_wait_sec`（首次过盾等人工点击，默认 120 秒）、`cf_browser_recheck_wait_sec`（浏览器已启用后中途再遇质询的等待，默认 20 秒）、`cf_browser_chrome_path`（Chrome 装在非默认位置时填）。命令行加 `--no-cf-browser` 临时关闭。兜底是否启用、过盾花了多久、失败原因都会写进「问题日志」；过盾超时会写明“未通过”，并带上当时的页面标题、网址和有没有拿到 `cf_clearance` Cookie（只报有无，不打印值），耗时表里会标出有几次请求走了 Chrome。
+相关配置：`cf_browser_headless`（默认 false，直接弹可视 Chrome，实测约 2 秒过盾；true 则先无头）、`cf_browser_wait_sec`、`cf_browser_manual_wait_sec`（首次过盾等人工点击，默认 120 秒）、`cf_browser_recheck_wait_sec`（浏览器已启用后中途再遇质询的等待，默认 20 秒）、`cf_browser_chrome_path`（Chrome 装在非默认位置时填）。命令行加 `--no-cf-browser` 临时关闭。兜底是否启用、过盾花了多久、失败原因都会写进「问题日志」；过盾超时会写明“未通过”，并带上当时的页面标题、网址、有没有拿到 `cf_clearance` Cookie（只报有无，不打印值），以及 `readyState`、Cookie 个数、Chrome 版本、走代理还是直连，耗时表里会标出有几次请求走了 Chrome。
+
+**持久 profile（`cf_browser_profile_dir`，默认 `.cache/chrome-linux-do`）**：以前每次运行都开一个全新的临时 profile，等于每次都要从零过一次盾；Cloudflare 偶尔会卡在「Just a moment…」直到超时，这一轮 LINUX DO 就整源为空。现在复用一份独立的 profile，Cookie 留到下次运行，过一次之后通常几秒就能直接读到 JSON。它仍然是你平时那个 Chrome 之外的独立目录，不碰登录态、扩展和标签页；`.cache/` 已在 `.gitignore` 里。Cookie 失效或一直过不了盾时，加 `--cf-reset` 清空它重来。
+
+**`cf_browser_follow_system_proxy`（默认 false）**：Chrome 默认会自己读系统代理，而 Python 客户端是直连时就等于两边出口 IP 不一致——Cloudflare 看在眼里，一边过盾一边继续质询。所以直连时会给 Chrome 加 `--no-proxy-server`，让两边走同一条路。只有你确实希望浏览器单独走系统代理时才改 true。
+
+质询页还有个小毛病：JS 跑到一半会话断了，页面就永远停在「Just a moment…」。所以 20 秒还没过、又一个 Cookie 都没拿到时会自动重新导航一次，让它重跑。
 
 需要安装 DrissionPage：`pip install -r requirements.txt`。没装也能跑，只是兜底不可用，问题日志里会提示。浏览器兜底每次启动 Chrome 要几秒到几十秒，所以只在被质询时才用。
+
+## 主题（换一个方向采）
+
+默认采集 AI Agent。想采别的方向，不用改 `config.yaml`，加一份主题档案就行：把 `topics/xxx.yaml` 写好后用 `--topic xxx` 选取，主题里没写的部分（评论配额、翻译、共振、历史库结构）都继承主配置。
+
+```bash
+python collect.py --list-topics
+python collect.py --topic seo_agent --days 30 --sources juejin,github --no-record
+```
+
+网页左侧有主题下拉，选中后直接开始采集；来源勾选会跟着主题的 `default_sources` 自动调整，想临时多采一两个来源自己再勾上就行。
+
+已内置 `seo_agent`（SEO Agent：传统 SEO、GEO/AEO 等 AI 搜索优化、工具与 Agent 化实践，不含黑帽与代运营）、`ai_agent_core`（AI Agent 核心概念），以及 Agent Harness、AI 编程选型、AI 办公自动化、MCP/Skills、个人知识库/RAG、AI 搜索/信息收集、Skill 接入、仓库改代码 Skill、去 AI 味改写 Skill、前端 UI/UX 设计 Skill、个人 AI 助理等主题；这些主题默认采集最近 30 天的五个来源。选择一个主题运行，例如：
+
+```bash
+python collect.py --topic ai_agent_core
+python collect.py --topic agent_harness
+python collect.py --topic ai_coding_tools
+python collect.py --topic ai_office_automation
+python collect.py --topic mcp_skills
+python collect.py --topic personal_rag
+python collect.py --topic ai_research_intel
+python collect.py --topic skill_integration
+python collect.py --topic repo_code_skill
+python collect.py --topic humanize_writing_skill
+python collect.py --topic frontend_uiux_skill
+python collect.py --topic personal_ai_assistant
+```
+
+各主题用平台检索短语发现素材，再用主题关键词筛选；配置里的 P0/P1/P2 是目标内容偏好，目前不会改变采集器的排序顺序。
+
+`seo_agent` 演示了主题档案能做的几件事：
+
+- `keywords` 覆盖全局词表；`keyword_regex` 支持需要上下文的词，比如英文 `GEO` 必须和 SEO/AI/LLM/perplexity 等词在同一段里才算，避免 `geo location` 这类地理词误撞
+- `exclude_title_regex` 是标题黑名单，这个主题用它挡掉代做 SEO、包上首页、站群、蜘蛛池这类广告
+- `exclude_text_regex` 连摘要/正文片段一起查：有些软广标题写得很正经（「GEO 优化公司怎么选」），服务商名和招商话术只在摘要里。这个主题给掘金单独配了一份
+- `exclude_*` 这类黑名单是**继承父配置再追加**的，主题里少写一条不会把 `config.yaml` 里的招聘/广告黑名单冲掉
+- `default_sources` 限定这个主题默认跑哪几个来源：`seo_agent` 只有 GitHub、V2EX、掘金。CSDN 的搜索结果几乎全是同一天群发的 AI 洗稿，LINUX DO 要过 84 次 Cloudflare 才能换回几条卖课贴，都不划算；需要时仍可用 `--sources` 显式打开
+- 每个来源可以覆盖检索词：掘金同时走 `SEO` 标签和关键词检索（GEO、SEO Agent 的文章多半不打 SEO 标签），并用 `max_per_author` 限制同作者篇数（代理商矩阵号会一天连发好几篇）
+- `require_title_match: true`：只认标题命中，且只对这个来源生效。V2EX 帖子里大量是简历和项目介绍，正文顺带写一句 SEO 也会被收进来；打开这个开关后实测从 53 条噪声变成 4 条真内容
+
+表格里的「命中关键词」已去重：英文 `GEO` 有正反两条上下文正则，同一段文本可能同时命中，以前会显示成 `GEO, GEO`。
+
+历史库按主题分开：`history.db` 是默认主题，`history.seo_agent.db` 是 SEO 主题，互不干扰（都已在 `.gitignore` 里）。输出文件名会带上主题，如 `11-04~12-04 SEO Agent 技术素材采集.xlsx`。
 
 ## 当前进度
 
@@ -182,9 +232,11 @@ macOS 上通过 Homebrew 安装的 Python 不允许直接全局安装依赖，�
 | `V2EX_TOKEN` | 在 v2ex.com/settings/tokens 生成 |
 | `LINUXDO_COOKIE` | 登录浏览器后，从 linux.do 请求的 Request Headers 里复制 `cookie` |
 | `LINUXDO_UA` | 同一请求里的 `user-agent`，需要和 Cookie 一起填 |
-| `PROXY_URL` | 代理地址，例如 `http://127.0.0.1:7890`，作用于 `config.yaml` 中 `use_proxy: true` 的来源 |
+| `PROXY_URL` | 代理地址，作用于 `config.yaml` 中 `use_proxy: true` 的来源。端口要跟当前用的客户端对上：Clash Verge 的混合端口是 `7897`，v2rayN 是 `10808`（界面上写着「本地:[mixed:10808]」）。换客户端后忘了改这里，所有走代理的请求都会挂在 TLS 握手（`UNEXPECTED_EOF_WHILE_READING`） |
 
 `.env` 已在 `.gitignore` 中，不会被提交。Cookie 等同于登录身份，不要发给别人。
+
+**使用提醒：** 为保持 LINUX DO 采集正常，请每天刷新一次 `.env` 中的 `LINUXDO_COOKIE` 和 `LINUXDO_UA`。
 
 ## 使用
 
@@ -212,11 +264,13 @@ python collect.py --days 3 --sources github,juejin
 | `--days` / `--hours` | 从现在往前推的时间范围，默认 3 天 |
 | `--start` / `--end` | 指定起止时间，如 `2026-11-20` 或 `2026-11-20T08:00`，按东八区解析 |
 | `--mode` | `created` 只要窗口内新发布的，`active` 包含窗口内有更新或回复的旧帖 |
-| `--sources` | 逗号分隔，可选 `github,linux_do,v2ex,juejin,csdn` |
+| `--sources` | 逗号分隔，可选 `github,linux_do,v2ex,juejin,csdn`。不填时用主题的 `default_sources`，主题没限定就是全部五个 |
+| `--topic 名字` | 用 `topics/<名字>.yaml` 的主题档案，如 `--topic seo_agent`；`--list-topics` 列出全部并显示各自的默认来源 |
 | `--no-comments` | 只采集列表，不抓评论 |
 | `--no-translate` | 不翻译 GitHub 的英文内容 |
 | `--resume 运行ID` | 接着某次采集继续抓评论，只重试未完成和失败的 |
 | `--no-proxy` | 忽略 `.env` 里的代理，排查网络时用 |
+| `--no-proxy-check` | 跳过启动时的代理预检。默认会先发 1 个请求探一下：端口没人监听、或端口通了但建不起隧道，就直接中止并说明怎么改，不再让每个来源各重试 4 次 |
 | `--direct 来源` | 这次运行让指定来源直连、不走代理，如 `--direct linux_do` |
 | `--no-record` | 试运行：对比历史打标签，但不写入历史库 |
 | `--seed-history 目录...` | 用以前的输出给历史库打底，然后退出 |
@@ -246,6 +300,8 @@ python collect.py --days 3 --sources github,juejin
 **掘金结果很少。** 掘金使用标签流，只有 Agent、MCP、AI编程、Claude、Cursor、LLM、AIGC 等真实存在的标签有效，其余靠关键词二次筛选。
 
 **排查网络问题。** 运行 `python diagnose.py`，会输出掘金翻页情况和 LINUX DO 被拦截的具体响应。
+
+**LINUX DO 的浏览器兜底一直过不去。** 运行 `python diagnose_cf.py`，它会用和采集完全相同的启动参数开一次 Chrome，依次打印：直连和走代理各自的**出口 IP**（换过代理客户端、开了 TUN 或智能分流时，这两条路常常不是同一个 IP，Cloudflare 就会一边放行一边继续质询）、`challenges.cloudflare.com` 等关键地址能否访问（质询脚本加载不出来，页面会永远停在 Just a moment）、Chrome 版本和启动耗时、打开页面后每秒的 `HTTP 状态 / 标题 / readyState / 正文长度 / iframe 数 / Cookie 名字`，最后存一张截图到 `output/cf_debug_*.png` 并给出结论。窗口里卡在「确认您是真人」就点一下；如果卡在转圈且一个 Cookie 都没有，那多半是节点在丢连接，而不是过盾逻辑。想让 Chrome 走系统代理做对比，加 `--system-proxy`；想从零开始排除旧 Cookie，加 `--fresh`；想直接测某个接口，加 `--url https://linux.do/c/develop/4.json`。
 
 ## 目录结构
 

@@ -1,0 +1,156 @@
+title: AI 办公自动化
+description: AI 驱动的 Excel、PPT、PDF 与文档处理、批处理和日常汇报自动化
+default_days: 30
+default_sources: [github, linux_do, v2ex, juejin, csdn]
+
+keywords:
+  - AI 办公
+  - 办公自动化
+  - AI Excel
+  - AI 表格
+  - AI PPT
+  - AI 处理 PDF
+  - 文档总结
+  - 自动周报
+  - 会议纪要
+  - 财报分析
+  - 批量处理文档
+  - AI Office Automation
+  - AI Spreadsheet
+  - AI Slides
+  - PDF to Markdown
+  - PDF Parser
+  - Document Agent
+  - Office MCP
+  - WPS MCP
+  - QuireKit
+  - MarkItDown
+  - MinerU
+  - Docling
+  - Excel Skill
+  - ref-to-pptx
+  - Dify 工作流
+  - n8n
+  - Coze
+  - RPA + AI
+  - AI-Native 文档
+  - AI 自动处理 Excel
+  - AI 生成 PPT
+  - 大模型 批量解析 PDF
+  - Agent 办公自动化
+  - AI 财报分析
+  - 飞书 AI 自动化
+  - 钉钉 AI 自动化
+  - AI 写周报
+  - 会议纪要 AI
+  - PDF 总结 批量
+  - Excel Skill
+  - office automation
+  - document agent
+  - document processing
+  - spreadsheet agent
+
+keyword_regex:
+  - label: AI Excel/表格处理
+    pattern: '(?i)(AI|LLM|Agent|MCP)[^\n]{0,30}(Excel|spreadsheet|表格)|(Excel|spreadsheet|表格)[^\n]{0,30}(AI|LLM|Agent|MCP)'
+  - label: AI PPT/演示文稿
+    pattern: '(?i)(AI|LLM|Agent|MCP)[^\n]{0,30}(PPT|PowerPoint|slides|演示文稿)|(PPT|PowerPoint|slides|演示文稿)[^\n]{0,30}(AI|LLM|Agent|MCP)'
+  - label: AI PDF/文档处理
+    pattern: '(?i)(AI|LLM|Agent|MCP)[^\n]{0,30}(PDF|docx|文档)|(PDF|docx|文档)[^\n]{0,30}(AI|LLM|Agent|MCP)'
+  - label: AI 处理 Office 文件
+    pattern: '(?i)(AI|LLM|Agent|MCP)[^\n]{0,30}(xlsx|pptx|docx)|(xlsx|pptx|docx)[^\n]{0,30}(AI|LLM|Agent|MCP)'
+
+exclude_title:
+  - 关注公众号领取
+  - 网盘资源
+  - 会员破解
+  - 淘宝代做
+  - 闲鱼代做
+  - 培训课程
+  - 副业变现
+  - 招聘
+  - 内推
+  - 企业宣传
+  - 免费领
+
+exclude_title_regex:
+  - '传统.{0,10}(VBA|Excel公式).{0,10}(教程|入门)'
+  - '(10|十大|十款).{0,12}(神器|工具推荐)'
+
+exclude_text_regex:
+  - '关注公众号.{0,12}领取'
+  - '网盘.{0,8}(资源|下载)'
+  - '(淘宝|闲鱼).{0,8}代做'
+
+sources:
+  github:
+    new_min_stars: 100
+    big_min_stars: 100
+    queries:
+      - AI Excel
+      - AI spreadsheet
+      - AI PPT
+      - AI slides
+      - PDF parser
+      - PDF to Markdown
+      - document agent
+      - document processing
+      - Office MCP
+      - WPS MCP
+      - MarkItDown
+      - QuireKit
+      - MinerU
+      - Docling
+      - Excel Skill
+      - RPA AI
+      - n8n document automation
+    max_keep: 50
+
+  linux_do:
+    max_pages: 12
+
+  v2ex:
+    search_queries:
+      - AI Excel
+      - AI PPT
+      - WPS MCP
+      - PDF 总结 批量
+      - QuireKit
+      - AI 写周报
+      - 会议纪要 AI
+      - 办公自动化 Agent
+      - Excel Skill
+      - AI 财报分析
+      - 飞书 AI 自动化
+    search_pages: 2
+
+  juejin:
+    queries:
+      - AI 自动处理 Excel 实战
+      - AI 生成 PPT 工作流
+      - 大模型 批量解析 PDF
+      - Agent 办公自动化 案例
+      - AI 财报分析 工作流
+      - 飞书 钉钉 AI 自动化
+      - Office MCP 实战
+      - 文档批处理 Agent
+      - AI 会议纪要
+      - AI 自动周报
+    query_pages: 3
+    tags: [AIGC, AI编程]
+    max_pages: 4
+
+  csdn:
+    queries:
+      - AI 自动处理 Excel 实战
+      - AI 生成 PPT 工作流
+      - 大模型 批量解析 PDF
+      - Agent 办公自动化 案例
+      - AI 财报分析 工作流
+      - 飞书 钉钉 AI 自动化
+      - Office MCP 实战
+      - 文档批处理 Agent
+      - AI 会议纪要
+      - AI 自动周报
+    max_pages: 3
+

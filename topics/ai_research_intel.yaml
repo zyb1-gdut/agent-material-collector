@@ -1,0 +1,142 @@
+title: AI 搜索与信息收集
+description: Deep Research、竞品调研、自动情报流、网页与项目速读及来源校验
+default_days: 30
+default_sources: [github, linux_do, v2ex, juejin, csdn]
+
+keywords:
+  - Deep Research
+  - AI 深度搜索
+  - 竞品调研 AI
+  - 每日资讯 Agent
+  - AI 情报流
+  - 信息收集工作流
+  - 防假链接
+  - AI 读论文
+  - AI 读开源项目
+  - 网页收藏整理
+  - RSS AI 总结
+  - Perplexity
+  - Exa
+  - Tavily
+  - Firecrawl
+  - AI news aggregator
+  - RSS AI digest
+  - web clipper AI
+  - hallucinated URL
+  - competitive analysis AI
+  - 秘塔
+  - Felo
+  - Jina Reader
+  - RSS 总结
+  - n8n RSS
+  - NotebookLM 读论文
+  - Zotero AI
+  - 每日新闻 AI
+  - AI 信息收集
+  - 每日情报
+  - AI 读开源项目
+  - 网页知识卡片
+  - 竞品分析工作流
+  - 资料溯源
+  - 引用校验
+  - 假链接校验
+  - 自动资讯汇总
+
+keyword_regex:
+  - label: RSS/资讯 AI 汇总
+    pattern: '(?i)(RSS|新闻|资讯)[^\n]{0,35}(AI|Agent|自动|总结|digest)|(AI|Agent|自动|总结|digest)[^\n]{0,35}(RSS|新闻|资讯)'
+  - label: AI 搜索结果溯源校验
+    pattern: '(?i)(AI|Deep Research|Perplexity|搜索)[^\n]{0,40}(假链接|幻觉链接|来源校验|溯源|引用校验)|(假链接|幻觉链接|来源校验|溯源|引用校验)[^\n]{0,40}(AI|Deep Research|Perplexity|搜索)'
+  - label: 网页/项目速读整理
+    pattern: '(?i)(AI|Agent|自动)[^\n]{0,35}(读论文|论文速读|读开源项目|网页收藏|知识卡片)|(读论文|论文速读|读开源项目|网页收藏|知识卡片)[^\n]{0,35}(AI|Agent|自动)'
+
+exclude_title:
+  - 招聘
+  - 求职
+  - 卖号
+  - 成品号
+  - 中转站
+  - 低价代充
+  - 返佣
+  - 纯营销软文
+  - 黑帽 SEO
+  - 站群
+  - 蜘蛛池
+  - 快速排名
+
+exclude_title_regex:
+  - '(爬虫|采集).{0,12}(绕过|破解).{0,8}验证码'
+  - '(绕过|破解).{0,8}验证码.{0,12}(爬虫|采集)'
+  - '黑帽\s*SEO|蜘蛛池|站群|快排'
+
+exclude_text_regex:
+  - '(爬虫|采集).{0,12}(绕过|破解).{0,8}验证码'
+  - '黑帽\s*SEO|蜘蛛池|站群|快排'
+  - '(中转站|卖号|代充).{0,12}(Perplexity|Claude|AI 搜索)'
+
+sources:
+  github:
+    new_min_stars: 20
+    big_min_stars: 200
+    max_keep: 50
+    queries:
+      - deep research
+      - AI research
+      - Perplexity
+      - Exa search
+      - Tavily
+      - Firecrawl
+      - RSS AI
+      - news digest
+      - web clipper AI
+      - competitive analysis AI
+      - Jina Reader
+      - NotebookLM
+      - Zotero AI
+      - n8n RSS
+
+  linux_do:
+    max_pages: 12
+
+  v2ex:
+    search_queries:
+      - Deep Research
+      - Perplexity
+      - 秘塔
+      - 每日新闻 AI
+      - 竞品调研
+      - RSS 总结
+      - AI 情报流
+      - AI 信息收集
+      - Felo
+      - Jina Reader
+    search_pages: 2
+
+  juejin:
+    queries:
+      - Deep Research 对比
+      - AI 信息收集
+      - 每日情报
+      - AI 读开源项目
+      - 网页收藏 知识卡片
+      - 竞品调研 AI
+      - RSS AI 总结
+      - AI 读论文
+      - 防止 AI 编造链接
+    query_pages: 3
+    tags: [AIGC, LLM]
+    max_pages: 4
+
+  csdn:
+    queries:
+      - Deep Research 对比
+      - AI 信息收集
+      - 每日情报
+      - AI 读开源项目
+      - 网页收藏 知识卡片
+      - 竞品调研 AI
+      - RSS AI 总结
+      - AI 读论文
+      - 防止 AI 编造链接
+    max_pages: 3
+

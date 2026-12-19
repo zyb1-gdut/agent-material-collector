@@ -24,6 +24,7 @@ import socket
 import tempfile
 import threading
 import time
+from pathlib import Path
 from urllib.parse import urlencode, urlparse
 
 from .issues import KindError
@@ -35,6 +36,8 @@ DEFAULTS = {
     "manual_wait_sec": 120,       # 首次启动过盾时，可视窗口里等你手动点一下的最长时间
     "recheck_wait_sec": 20,       # 浏览器已经用上之后，中途再遇到质询/读取失败时的等待时间
     "chrome_path": "",            # 留空自动查找；找不到时填 Chrome 的可执行文件路径
+    "profile_dir": "",            # 非空则复用一份独立的 Chrome profile：过一次盾，之后每次运行都带着 Cookie
+    "follow_system_proxy": False,  # False = Chrome 和 HTTP 客户端走同一条出口（直连时加 --no-proxy-server）
 }
 CHALLENGE_TITLES = ("just a moment", "请稍候", "attention required", "checking your browser", "执行安全验证")
 
@@ -81,6 +84,7 @@ class CFBrowser:
         self._page = None
         self._chromium = None
         self._tmp = None
+        self._profile = None
         self._passed = False
         self._nav_only = False     # fetch 被拒过一次后，之后都用顶层导航
         atexit.register(self.close)
@@ -106,19 +110,37 @@ class CFBrowser:
         except ImportError as e:
             raise KindError("浏览器兜底未安装", "没有安装 DrissionPage，请在虚拟环境里执行 pip install DrissionPage") from e
         self._cleanup_browser()
-        self._tmp = tempfile.mkdtemp(prefix="agent-collector-chrome-")
+        # 默认用全新的临时目录（完全隔离）；配了 profile_dir 就复用一份独立的持久 profile。
+        # 持久 profile 的意义：cf_clearance / __cf_bm 这些 Cookie 能留到下次运行，不用每次从零过盾。
+        prof = (self.cfg.get("profile_dir") or "").strip()
+        if prof:
+            self._profile = str(Path(prof).expanduser())
+            Path(self._profile).mkdir(parents=True, exist_ok=True)
+            self._drop_stale_lock(self._profile)
+        else:
+            self._tmp = tempfile.mkdtemp(prefix="agent-collector-chrome-")
+            self._profile = self._tmp
         co = ChromiumOptions(read_file=False)
         if self.cfg["chrome_path"]:
             co.set_browser_path(self.cfg["chrome_path"])
         co.set_local_port(_free_port())
-        co.set_user_data_path(self._tmp)
+        co.set_user_data_path(self._profile)
         co.headless(headless)
         if self.proxy:
             co.set_proxy(self.proxy)
+        elif not self.cfg.get("follow_system_proxy"):
+            # 不带 --no-proxy-server 时 Chrome 会自己读系统代理（比如 Clash），
+            # 和 Python 客户端的出口 IP 就不一致：HTTP 直连被质询、浏览器却从代理出口过盾，
+            # 或者反过来。统一成直连，两边才是同一个身份。
+            co.set_argument("--no-proxy-server")
         co.no_imgs(True)         # 不加载图片，首页能省几十 MB 流量
         co.mute(True)
+        # DrissionPage 默认带 --disable-features=PrivacySandboxSettings4；以前我们还加过
+        # --disable-blink-features=AutomationControlled。实测带着这两个参数时，Cloudflare 的验证框一次都没自动通过，
+        # 去掉后偶尔能自己过（2026-12-09 测试），所以都不再加。
+        co.remove_argument("--disable-features")
         for a in ("--no-first-run", "--no-default-browser-check", "--disable-background-networking",
-                  "--disable-blink-features=AutomationControlled", "--window-size=1100,800"):
+                  "--window-size=1100,800"):
             co.set_argument(a)
         try:
             self._chromium = Chromium(co)
@@ -138,8 +160,20 @@ class CFBrowser:
         if self._tmp:
             shutil.rmtree(self._tmp, ignore_errors=True)
             self._tmp = None
+        self._profile = None
         self._passed = False
         self._nav_only = False
+
+    @staticmethod
+    def _drop_stale_lock(profile: str):
+        """上次被强杀时 Chrome 会留下 SingletonLock，导致这次启动直接失败。"""
+        for name in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
+            f = Path(profile) / name
+            try:
+                if f.is_symlink() or f.exists():
+                    f.unlink()
+            except OSError:
+                pass
 
     # ---------- 读取页面状态 ----------
     def _title(self) -> str:
@@ -163,6 +197,33 @@ class CFBrowser:
         names = self._cookie_names()
         return (f"页面标题「{self._title()[:40]}」，网址 {url[:90]}，cf_clearance Cookie："
                 f"{'有' if 'cf_clearance' in names else '没有'}（共 {len(names)} 个 Cookie）")
+
+    def _diagnose(self) -> str:
+        """过盾失败时到底卡在哪：Cookie 调用有没有抛错、页面 readyState、Chrome 版本、正文长度。"""
+        bits = []
+        try:
+            bits.append(f"readyState={self._page.run_js('return document.readyState')}")
+        except Exception as e:
+            bits.append(f"readyState 读取失败({type(e).__name__})")
+        try:
+            n = len(self._page.cookies())
+            bits.append(f"Cookie {n} 个")
+        except Exception as e:
+            bits.append(f"Cookie 读取失败({type(e).__name__}): {e}")
+        try:
+            bits.append(f"Chrome {self._page.run_js('return navigator.userAgent').split('Chrome/')[-1][:12]}")
+        except Exception:
+            pass
+        try:
+            body = self._page.run_js("return document.body ? document.body.innerText : ''") or ""
+            bits.append(f"正文 {len(body)} 字")
+        except Exception:
+            pass
+        try:
+            bits.append(f"代理 {self.proxy or '直连'}")
+        except Exception:
+            pass
+        return "，".join(bits)
 
     def _page_text(self) -> tuple[str, str]:
         """顶层导航到 .json 后，浏览器会把 JSON 当文本显示。返回 (正文, contentType)。"""
@@ -189,13 +250,49 @@ class CFBrowser:
         返回：成功 → 200 + JSON 文本；到时间仍是质询页 → 403 + cf-mitigated；其它情况 → 页面的真实内容和状态码。
         """
         try:
-            self._page.get(url, timeout=min(seconds, 30))
+            # 用 JS 跳转而不是 page.get()：page.get() 会一直等页面 load 完，页面卡在质询时它自己就挂住，
+            # 后面的轮询一行都跑不到（实测表现为“Chrome 停在首页/空白页，什么都不发生”）。
+            # location.href 赋值立刻返回，加载交给浏览器后台，我们自己轮询 DOM。
+            self._page.run_js("location.href = %s; return 1" % json.dumps(url))
+            time.sleep(0.5)
+            for _ in range(3):   # JS 跳转偶尔被拦（新标签页还没就绪），退回 page.get
+                try:
+                    if (self._page.url or "") not in ("about:blank", ""):
+                        break
+                except Exception:
+                    break
+                time.sleep(1.0)
+            else:
+                self._page.get(url, timeout=min(seconds, 15))
         except Exception:
-            pass   # 质询页跳转中途加载超时很常见，继续轮询
+            try:
+                self._page.get(url, timeout=min(seconds, 15))
+            except Exception:
+                pass   # 质询页跳转中途加载超时很常见，继续轮询
         deadline = time.time() + seconds
         stable = 0
+        reloads = 0
+        self._challenged = False   # 这次导航有没有真的遇到质询页，_ensure 用它区分“过了盾”和“根本没被质询”
+        told = False
+        marks = (20, 45)   # 第 20、45 秒各试一次重载：节点不稳时质询脚本常加载到一半断掉
         while time.time() < deadline:
+            # 质询页偶尔会“卡死”：JS 还没跑完会话就断了，页面永远停在 Just a moment。
+            # 还没过盾、而且一个 Cookie 都没拿到时重新导航，让它重跑整个质询。
+            elapsed = seconds - (deadline - time.time())
+            if (reloads < len(marks) and seconds > marks[reloads] + 5
+                    and elapsed >= marks[reloads] and not self._cookie_names()):
+                reloads += 1
+                try:
+                    self.log(f"  [CF 兜底] 质询页 {marks[reloads - 1]} 秒仍未通过且没有 Cookie，重新加载（第 {reloads} 次）…")
+                    self._page.run_js("location.reload(); return 1")
+                except Exception:
+                    pass
             title = self._title()
+            if any(t in title for t in CHALLENGE_TITLES):
+                self._challenged = True
+                if self.visible and self._passed and not told:
+                    told = True
+                    self.log(f"  [CF 兜底] 又遇到 Cloudflare 验证：请在 Chrome 窗口里点一下“确认您是真人”，最多等 {seconds:.0f} 秒")
             text, ctype = self._page_text()
             if not any(t in title for t in CHALLENGE_TITLES) and text.strip():
                 try:
@@ -210,6 +307,15 @@ class CFBrowser:
                 stable = 0
             time.sleep(1.0)
         return BrowserResponse(403, {"cf-mitigated": "challenge"}, "")
+
+    def _pass_note(self, mode: str, t0: float) -> str:
+        """首次读到 JSON 时的说明：只有真的出现过质询页才说“通过”，否则如实说没被质询（这时也拿不到 cf_clearance）。"""
+        sec = time.time() - t0
+        if getattr(self, "_challenged", False):
+            how = "，可能经过手动点击" if mode == "可视" else ""
+            return f"{mode} Chrome 用 {sec:.0f} 秒通过 Cloudflare 质询{how}（{self._snapshot()}）"
+        return (f"{mode} Chrome 打开接口时没有遇到质询，{sec:.0f} 秒直接读到 JSON；后续请求仍可能被质询"
+                f"（{self._snapshot()}）")
 
     def _ensure(self, trigger_url: str):
         """保证有一个已过盾的页面。失败抛 KindError。trigger_url 是第一个被质询的地址，用它来过盾。"""
@@ -226,11 +332,10 @@ class CFBrowser:
                 r = self._nav_json(trigger_url, self.cfg["wait_sec"])
                 if r.status_code == 200 and not _is_challenge(r):
                     self._passed = True
-                    self._event("警告", "已启用浏览器兜底",
-                                f"无头 Chrome 用 {time.time() - t0:.0f} 秒通过 Cloudflare 质询（{self._snapshot()}）")
+                    self._event("警告", "已启用浏览器兜底", self._pass_note("无头", t0))
                     return
                 snap = self._snapshot()
-                stages.append(f"无头 {self.cfg['wait_sec']} 秒未通过（{snap}）")
+                stages.append(f"无头 {self.cfg['wait_sec']} 秒未通过（{snap}；{self._diagnose()}）")
                 self.log(f"  [CF 兜底] 无头模式 {self.cfg['wait_sec']} 秒内没过盾（{snap}），改用可视窗口")
             self._launch(False)
             self.log(f"  [CF 兜底] 已弹出 Chrome 窗口：如果页面停在“确认您是真人”，请手动点一下，最多等 {self.cfg['manual_wait_sec']} 秒")
@@ -238,11 +343,10 @@ class CFBrowser:
             r = self._nav_json(trigger_url, self.cfg["manual_wait_sec"])
             if r.status_code == 200 and not _is_challenge(r):
                 self._passed = True
-                self._event("警告", "已启用浏览器兜底",
-                            f"可视 Chrome 用 {time.time() - t0:.0f} 秒通过 Cloudflare 质询，可能经过手动点击（{self._snapshot()}）")
+                self._event("警告", "已启用浏览器兜底", self._pass_note("可视", t0))
                 return
             snap = self._snapshot()
-            stages.append(f"可视 {self.cfg['manual_wait_sec']} 秒未通过（{snap}）")
+            stages.append(f"可视 {self.cfg['manual_wait_sec']} 秒未通过（{snap}；{self._diagnose()}）")
             raise KindError("浏览器过盾超时", "；".join(stages) + f"。目标：{trigger_url}")
         except Exception:
             self.failed = True
@@ -329,7 +433,9 @@ def from_source_cfg(src_cfg: dict, proxy: str | None, log=print) -> "CFBrowser |
            "recheck_wait_sec": src_cfg.get("cf_browser_recheck_wait_sec", 20),
            "wait_sec": src_cfg.get("cf_browser_wait_sec", 30),
            "manual_wait_sec": src_cfg.get("cf_browser_manual_wait_sec", 120),
-           "chrome_path": src_cfg.get("cf_browser_chrome_path", "")}
+           "chrome_path": src_cfg.get("cf_browser_chrome_path", ""),
+           "profile_dir": src_cfg.get("cf_browser_profile_dir", ""),
+           "follow_system_proxy": src_cfg.get("cf_browser_follow_system_proxy", False)}
     return shared(cfg, proxy, log)
 
 

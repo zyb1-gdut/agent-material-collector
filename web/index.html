@@ -41,6 +41,7 @@
   .seg label:has(input:checked) { background: var(--ink); color: var(--sheet); }
   .seg label:has(input:focus-visible) { outline: 2px solid var(--go); outline-offset: -2px; }
   .dates { display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  #topic { width: 100%; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--sheet); }
   .dates.on { display: grid; }
   .dates input { width: 100%; padding: 5px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--sheet); }
   .hint { margin: 6px 0 0; font-size: 12px; color: var(--ink-3); }
@@ -143,7 +144,15 @@
 <body>
 <div class="app">
   <aside class="rail">
-    <div class="brand">Agent 素材采集台<small>从五个社区找选题素材</small></div>
+    <div class="brand">素材采集台<small>从五个社区找选题素材</small></div>
+
+    <fieldset>
+      <legend>主题</legend>
+      <select id="topic" aria-label="主题">
+        <option value="">AI Agent（默认）</option>
+      </select>
+      <p class="hint" id="topicHint"></p>
+    </fieldset>
 
     <fieldset>
       <legend>时间范围</legend>
@@ -151,6 +160,7 @@
         <label><input type="radio" name="range" value="24" checked>24 小时</label>
         <label><input type="radio" name="range" value="72">3 天</label>
         <label><input type="radio" name="range" value="168">7 天</label>
+        <label><input type="radio" name="range" value="720">30 天</label>
         <label><input type="radio" name="range" value="custom">自定义</label>
       </div>
       <div class="dates" id="dates">
@@ -251,6 +261,32 @@ async function api(path, opts) {
 }
 
 /* ---------- 表单 ---------- */
+function renderTopics(topics, def) {
+  const sel = $("topic");
+  for (const [name, t] of Object.entries(topics || {})) {
+    if (name === def) continue;
+    const o = document.createElement("option"); o.value = name; o.textContent = t.title || name; sel.append(o);
+  }
+  const saved = (() => { try { return localStorage.getItem("topic") || ""; } catch { return ""; } })();
+  if (saved && [...sel.options].some(o => o.value === saved)) sel.value = saved;
+  const hint = () => {
+    const t = (topics || {})[sel.value || def] || {};
+    $("topicHint").textContent = t.description || "";
+    // 主题可以限定默认来源（如 seo_agent 只跑 GitHub/V2EX/掘金），切换主题时同步勾选
+    const defs = t.default_sources || [];
+    // 主题可以带默认时间窗口（如 seo_agent 的 30 天），网页里自动切到对应的档位
+    if (t.default_days) {
+      const r = document.querySelector(`input[name=range][value="${t.default_days * 24}"]`);
+      if (r) { r.checked = true; r.dispatchEvent(new Event("change")); }
+    }
+    document.querySelectorAll("#sources input[type=checkbox]").forEach(i => {
+      i.checked = !defs.length || defs.includes(i.value);
+    });
+    try { localStorage.setItem("topic", sel.value); } catch {}
+  };
+  hint(); sel.addEventListener("change", hint);
+}
+
 function renderSources(sources, env) {
   const why = {
     github:   env.GITHUB_TOKEN ? ["已配置 Token", false] : ["未配置 Token，限流更严，会慢很多", true],
@@ -282,7 +318,7 @@ function formBody() {
   if (!sources.length) throw new Error("至少选一个来源");
   const range = document.querySelector("input[name=range]:checked").value;
   const body = { sources, mode: document.querySelector("input[name=mode]:checked").value,
-    comments: $("withComments").checked, record: !$("dryRun").checked };
+    comments: $("withComments").checked, record: !$("dryRun").checked, topic: $("topic").value };
   if (range === "custom") {
     if (!$("start").value) throw new Error("请选择开始日期");
     body.start = $("start").value;
@@ -365,7 +401,9 @@ function renderRunbar(data) {
   const st = data.stats;
   $("runbar").hidden = false;
   $("runTitle").textContent = `${data.run_id.slice(0, 4)}-${data.run_id.slice(4, 6)}-${data.run_id.slice(6, 8)} ${data.run_id.slice(9, 11)}:${data.run_id.slice(11, 13)} 的采集`;
-  $("runWin").textContent = st ? `${fmtTime(st.window.start)} 至 ${fmtTime(st.window.end)}，${st.window.mode === "created" ? "新发布" : "有更新"}` : "";
+  const tp = st?.meta?.topic;
+  $("runWin").textContent = (st ? `${fmtTime(st.window.start)} 至 ${fmtTime(st.window.end)}，${st.window.mode === "created" ? "新发布" : "有更新"}` : "")
+    + (tp && tp.name && tp.name !== "agent" ? `　主题：${tp.title || tp.name}` : "");
   $("dl").innerHTML = `下载：<a href="/download/${data.run_id}/xlsx">Excel 表格</a>　<a href="/download/${data.run_id}/md">Markdown</a>`;
   const chips = $("chips"); chips.innerHTML = "";
   const notes = $("notes"); notes.querySelectorAll("p").forEach(p => p.remove());
@@ -538,7 +576,7 @@ $("go").addEventListener("click", startRun);
 /* ---------- 初始化 ---------- */
 (async function init() {
   const cfg = await api("/api/config");
-  state.env = cfg.env; renderSources(cfg.sources, cfg.env);
+  state.env = cfg.env; renderSources(cfg.sources, cfg.env); renderTopics(cfg.topics, cfg.default_topic);
   const today = new Date().toISOString().slice(0, 10); $("end").max = today; $("start").max = today;
   const runs = await loadHistory();
   const st = await api("/api/status?since=0");
